@@ -1,0 +1,50 @@
+{
+  "name": "dia-bridge",
+  "version": "0.1.0",
+  "description": "Magpie tools plugin that bridges Dia browser AI via macOS Accessibility (AX)",
+  "type": "module",
+  "main": "./index.mjs",
+  "bin": {
+    "dia-bridge-mcp": "./bin/dia-bridge-mcp.mjs"
+  },
+  "files": [
+    "index.mjs",
+    "bin/",
+    "src/",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "magpie",
+    "magpie-plugin",
+    "opencode",
+    "opencode-plugin",
+    "mcp",
+    "dia",
+    "macos",
+    "accessibility"
+  ],
+  "author": "binbin ye",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/DaBinBinah/dia-bridge.git"
+  },
+  "homepage": "https://github.com/DaBinBinah/dia-bridge#readme",
+  "bugs": {
+    "url": "https://github.com/DaBinBinah/dia-bridge/issues"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "mcp:http": "node bin/dia-bridge-mcp.mjs --http",
+    "mcp:stdio": "node bin/dia-bridge-mcp.mjs --stdio",
+    "test": "node --test test/*.test.mjs"
+  },
+  "magpie": {
+    "name": "dia-bridge",
+    "kind": "tools",
+    "maxConcurrency": 1
+  }
+}
