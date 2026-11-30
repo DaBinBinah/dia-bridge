@@ -11,7 +11,7 @@ export class DiaPlatformError extends DiaBridgeError {
   constructor(platform = process.platform) {
     super(
       "UNSUPPORTED_PLATFORM",
-      `dia-bridge requires macOS (darwin) with Accessibility support; current platform is "${platform}".`,
+      `dia-bridge requires macOS (darwin) with Accessibility or Windows (win32) with UI Automation; current platform is "${platform}".`,
     )
   }
 }
@@ -19,7 +19,7 @@ export class DiaPlatformError extends DiaBridgeError {
 export class DiaNotRunningError extends DiaBridgeError {
   constructor(bundleId = "company.thebrowser.dia") {
     const hint =
-      "Launch Dia.app and ensure at least one window with the AI chat panel is open, then retry."
+      "Launch Dia and ensure at least one window with the AI chat panel is open, then retry."
     super(
       "DIA_NOT_RUNNING",
       `Dia browser (${bundleId}) is not running. ${hint}`,
@@ -47,8 +47,8 @@ export class DiaInputNotFoundError extends DiaBridgeError {
     const hint =
       "Make sure a Dia browser window is open (not minimized) and its AI chat input box is visible."
     const message = detail
-      ? `Could not locate Dia's writable AXTextArea chat input: ${detail}. ${hint}`
-      : `Could not locate Dia's writable AXTextArea chat input. ${hint}`
+      ? `Could not locate Dia's writable chat input: ${detail}. ${hint}`
+      : `Could not locate Dia's writable chat input. ${hint}`
     super("INPUT_NOT_FOUND", message, { hint })
   }
 }

@@ -4,6 +4,7 @@ import * as errors from "./src/errors.mjs"
 import * as mcp from "./src/mcp-server.mjs"
 import { DiaMutex } from "./src/mutex.mjs"
 import * as store from "./src/store.mjs"
+import * as winUia from "./src/win-uia.mjs"
 
 export const DIA_ASK_SCHEMA = {
   type: "object",
@@ -43,7 +44,7 @@ export const DiaBridgePlugin = async (_input, options = {}) => {
     tool: {
       dia_ask: {
         description:
-          "Send a prompt to the locally running macOS Dia browser AI assistant via Accessibility (AXValue) and return its full reply from disk. Serial execution (one request at a time), macOS-only, typical latency 15-50s.",
+          "Send a prompt to the locally running Dia browser AI assistant (macOS Accessibility AXValue or Windows UI Automation ValuePattern) and return its full reply from disk. Serial execution (one request at a time), macOS & Windows desktop, typical latency 15-50s.",
         args: DIA_ASK_SCHEMA,
         async execute(args, ctx) {
           const prompt = args?.prompt
@@ -62,6 +63,7 @@ export const _internal = {
   createDiaBridge,
   DiaMutex,
   ax,
+  winUia,
   store,
   errors,
   mcp,

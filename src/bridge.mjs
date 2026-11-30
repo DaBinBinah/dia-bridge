@@ -1,7 +1,17 @@
 import { checkDiaEnvironment, DIA_BUNDLE_ID, submitPromptViaAX } from "./ax.mjs"
-import { DiaAbortedError, DiaTimeoutError, DiaValidationError } from "./errors.mjs"
+import {
+  DiaAbortedError,
+  DiaPlatformError,
+  DiaTimeoutError,
+  DiaValidationError,
+} from "./errors.mjs"
 import { DiaMutex } from "./mutex.mjs"
 import { captureSnapshot, getDefaultContextsDir, pollForNewAnswer } from "./store.mjs"
+import {
+  checkDiaEnvironmentWindows,
+  DIA_PROCESS_NAME,
+  submitPromptViaUIA,
+} from "./win-uia.mjs"
 
 export const DEFAULT_TIMEOUT_MS = 50000
 export const MIN_TIMEOUT_MS = 1000
@@ -19,20 +29,51 @@ export function normalizeTimeoutMs(value, fallback = DEFAULT_TIMEOUT_MS) {
   return Math.min(rounded, MAX_TIMEOUT_MS)
 }
 
+function getPlatformBackend(platform) {
+  if (platform === "darwin") {
+    return {
+      checkEnv: checkDiaEnvironment,
+      submitPrompt: submitPromptViaAX,
+      submitStage: "submitting prompt via Accessibility",
+    }
+  }
+  if (platform === "win32") {
+    return {
+      checkEnv: checkDiaEnvironmentWindows,
+      submitPrompt: submitPromptViaUIA,
+      submitStage: "submitting prompt via Windows UI Automation",
+    }
+  }
+  return {
+    checkEnv: async ({ platform: p = platform } = {}) => {
+      throw new DiaPlatformError(p)
+    },
+    submitPrompt: async () => {
+      throw new DiaPlatformError(platform)
+    },
+    submitStage: "submitting prompt",
+  }
+}
+
 export function createDiaBridge(config = {}) {
+  const platform = config.platform ?? process.platform
+  const backend = getPlatformBackend(platform)
   const mutex = config.mutex ?? new DiaMutex({ lockFilePath: config.lockFilePath })
   const bundleId = config.bundleId ?? DIA_BUNDLE_ID
+  const processName = config.processName ?? DIA_PROCESS_NAME
   const defaultTimeoutMs = normalizeTimeoutMs(config.defaultTimeoutMs, DEFAULT_TIMEOUT_MS)
   const pollIntervalMs = config.pollIntervalMs ?? 350
   const settleMs = config.settleMs ?? 400
   const workFallbackSettleMs = config.workFallbackSettleMs ?? 2000
 
   const deps = {
-    checkEnv: config.deps?.checkEnv ?? checkDiaEnvironment,
+    checkEnv: config.deps?.checkEnv ?? backend.checkEnv,
     captureSnapshot: config.deps?.captureSnapshot ?? captureSnapshot,
-    submitPrompt: config.deps?.submitPrompt ?? submitPromptViaAX,
+    submitPrompt: config.deps?.submitPrompt ?? backend.submitPrompt,
     pollForNewAnswer: config.deps?.pollForNewAnswer ?? pollForNewAnswer,
-    getContextsDir: config.deps?.getContextsDir ?? (() => config.contextsDir ?? getDefaultContextsDir()),
+    getContextsDir:
+      config.deps?.getContextsDir ??
+      (() => config.contextsDir ?? getDefaultContextsDir({ platform })),
   }
 
   async function ask(prompt, options = {}) {
@@ -65,7 +106,8 @@ export function createDiaBridge(config = {}) {
         signal,
         timeoutMs: Math.min(10000, remainingMs("checking Dia environment")),
         bundleId,
-        platform: config.platform ?? process.platform,
+        processName,
+        platform,
       })
 
       const contextsDir = deps.getContextsDir()
@@ -73,8 +115,9 @@ export function createDiaBridge(config = {}) {
 
       await deps.submitPrompt(prompt, {
         signal,
-        timeoutMs: Math.min(15000, remainingMs("submitting prompt via Accessibility")),
+        timeoutMs: Math.min(15000, remainingMs(backend.submitStage)),
         bundleId,
+        processName,
       })
 
       const result = await deps.pollForNewAnswer(contextsDir, snapshot, {

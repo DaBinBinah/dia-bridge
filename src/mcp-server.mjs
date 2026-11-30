@@ -9,7 +9,7 @@ export const STANDALONE_DEFAULT_TIMEOUT_MS = 120000
 export const MCP_TOOL_DEFINITION = {
   name: "dia_ask",
   description:
-    "Send a prompt to the macOS Dia browser AI assistant via Accessibility (AXValue) and return its full reply from disk. Serial execution (one request at a time), macOS host required, typical latency 15-60s.",
+    "Send a prompt to the Dia browser AI assistant via macOS Accessibility (AXValue) or Windows UI Automation (ValuePattern) and return its full reply from disk. Serial execution (one request at a time), macOS or Windows host required, typical latency 15-60s.",
   inputSchema: {
     type: "object",
     properties: {

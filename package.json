@@ -1,7 +1,7 @@
 {
   "name": "dia-bridge",
   "version": "0.1.2",
-  "description": "Magpie tools plugin & standalone MCP server bridging Dia browser AI via macOS Accessibility (AX)",
+  "description": "Magpie tools plugin & standalone MCP server bridging Dia browser AI via macOS Accessibility (AX) and Windows UI Automation (UIA)",
   "type": "module",
   "main": "./index.mjs",
   "bin": {
@@ -25,7 +25,9 @@
     "magpie-plugin",
     "mcp",
     "macos",
-    "accessibility"
+    "windows",
+    "accessibility",
+    "uia"
   ],
   "author": "binbin ye",
   "license": "MIT",

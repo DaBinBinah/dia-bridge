@@ -1,14 +1,50 @@
+import fsSync from "node:fs"
 import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { DiaAbortedError, DiaTimeoutError } from "./errors.mjs"
 
-export function getDefaultContextsDir() {
-  if (process.env.DIA_CONTEXTS_DIR) {
-    return process.env.DIA_CONTEXTS_DIR
+export function getDefaultContextsDir({
+  platform = process.platform,
+  env = process.env,
+  homedir = os.homedir(),
+  readdirSync = fsSync.readdirSync,
+  existsSync = fsSync.existsSync,
+} = {}) {
+  if (env.DIA_CONTEXTS_DIR) {
+    return env.DIA_CONTEXTS_DIR
+  }
+  if (platform === "win32") {
+    const localAppData = env.LOCALAPPDATA || path.join(homedir, "AppData", "Local")
+    const packagesDir = path.join(localAppData, "Packages")
+    try {
+      const entries = readdirSync(packagesDir, { withFileTypes: true })
+      const matches = entries
+        .filter((entry) => entry.isDirectory() && /^TheBrowserCompany\.Dia_/i.test(entry.name))
+        .map((entry) =>
+          path.join(
+            packagesDir,
+            entry.name,
+            "LocalCache",
+            "Local",
+            "Dia",
+            "User Data",
+            "Default",
+            "AgentServer",
+            "contexts",
+          ),
+        )
+      if (matches.length > 0) {
+        const existing = matches.find((candidate) => existsSync(candidate))
+        return existing ?? matches[0]
+      }
+    } catch {
+      // Packages directory missing or unreadable; fall through to standard LocalAppData path
+    }
+    return path.join(localAppData, "Dia", "User Data", "Default", "AgentServer", "contexts")
   }
   return path.join(
-    os.homedir(),
+    homedir,
     "Library",
     "Application Support",
     "Dia",
