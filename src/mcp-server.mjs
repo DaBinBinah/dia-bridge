@@ -68,7 +68,7 @@ export function createMcpDispatcher(options = {}) {
 
   const serverInfo = {
     name: options.name ?? "dia-bridge",
-    version: options.version ?? "0.1.1",
+    version: options.version ?? "0.1.2",
   }
 
   const inflight = new Map()

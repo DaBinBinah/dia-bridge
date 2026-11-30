@@ -1,6 +1,6 @@
 {
   "name": "dia-bridge",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Magpie tools plugin & standalone MCP server bridging Dia browser AI via macOS Accessibility (AX)",
   "type": "module",
   "main": "./index.mjs",
@@ -15,12 +15,15 @@
     "LICENSE"
   ],
   "keywords": [
-    "magpie",
-    "magpie-plugin",
+    "dia",
+    "dia-bridge",
+    "dia bridge",
     "opencode",
     "opencode-plugin",
+    "plugin",
+    "magpie",
+    "magpie-plugin",
     "mcp",
-    "dia",
     "macos",
     "accessibility"
   ],
