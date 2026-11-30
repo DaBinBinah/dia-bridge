@@ -41,7 +41,7 @@ Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/DaBinBinah
       name: "/absolute/path/to/dia-bridge/src/dsh-delivery.mjs"
 ```
 
-桌面标准 preset 已注册 `present`；默认 headless 没有。仅在缺少该工具的 headless profile 中，在同一 `insert` 下增添 `id: dia-native-present`、`name: '@deepseek-ai/dsh-tool-present'`。其他 MCP 客户端和远程使用者不加载此本机适配器。
+桌面选择**标准 (Standard)** preset。仅接受 `run_code` 的 PTC 执行器不允许插件直接调度 `present`，本适配器在提交前即停止；需要 PTC 的客户端请保留 MCP 接入。默认 headless 没有 `present`，可在同一 `insert` 下增添 `id: dia-native-present`、`name: '@deepseek-ai/dsh-tool-present'`。其他 MCP 客户端和远程使用者不加载此本机适配器。
 
 A Magpie (`kind: "tools"`) / OpenCode plugin that exposes the locally running **Dia** browser AI assistant (macOS `company.thebrowser.dia` / Windows `Dia`) to Claude Code, Codex, OpenCode, and other MCP-capable agents via a single `dia_ask(prompt)` tool.
 

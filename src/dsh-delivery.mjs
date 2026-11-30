@@ -33,8 +33,9 @@ export function register(ctx, bridge) {
     timeoutMs: 210_000,
     output,
     async execute({ prompt }, { agent, toolSet, signal }) {
-      if (!agent || !toolSet || !ctx.tools.executable("present", agent, toolSet)) {
-        throw new Error("Local Dia delivery requires native present in this DSH preset. Nothing submitted.")
+      const present = agent && toolSet && ctx.tools.executable("present", agent, toolSet)
+      if (!present || !ctx.tools.selectExecutor(agent).describe([present]).schemas.some(tool => tool.name === "present")) {
+        throw new Error("请使用允许直接调用 present 的 DSH 标准预设。仅支持 run_code 的 PTC 预设不能从工具内再次调度。Nothing submitted.")
       }
       for (let attempt = 0; ; attempt++) {
         signal.throwIfAborted()

@@ -2,13 +2,14 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { register } from "../src/dsh-delivery.mjs"
 
-function fixture(ask, { visible = true, denied = false } = {}) {
+function fixture(ask, { visible = true, denied = false, programOnly = false } = {}) {
   const tools = new Map()
   const calls = []
   const session = { agent: {}, toolSet: {}, signal: new AbortController().signal }
   register({ tools: {
     register: tool => tools.set(tool.name, tool),
     executable: (name, agent, set) => visible && name === "present" && agent === session.agent && set === session.toolSet,
+    selectExecutor: () => ({ describe: () => ({ schemas: [{ name: programOnly ? "run_code" : "present" }] }) }),
     execute: async batch => {
       for (const key of ["agent", "signal", "toolSet"]) assert.equal(batch[key], session[key])
       calls.push(...batch.calls)
@@ -34,6 +35,7 @@ test("DSH presents only verified originals and renders previews after read-only 
 test("no shell fallback, retry after cancellation, or submit without present", async () => {
   const blocked = fixture(assert.fail, { visible: false })
   await assert.rejects(blocked.run(), /Nothing submitted/)
+  await assert.rejects(fixture(assert.fail, { programOnly: true }).run(), /PTC.*Nothing submitted/)
   for (const [code, expected] of [["TIMEOUT", 5], ["ABORTED", 1], ["INPUT_NOT_FOUND", 1]]) {
     let n = 0
     const f = fixture(async () => { n++; throw Object.assign(new Error(code), { code }) })
