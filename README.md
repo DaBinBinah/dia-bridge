@@ -11,6 +11,18 @@
    - 「用 `dia-bridge_dia_ask` 问 Dia：……」（等待约 15～30 秒拿回完整回答）
    - 「用 `dia-bridge_dia_get_chat_history` 看最近回答」（直读本地日志，秒返回）
 
+### 可选：一键装 `/dia` 快捷指令（不用每次打长句子）
+
+想直接在对话里输入 `/dia 你的问题`、`/dia status`、`/dia history`，把本仓库自带的 [`skills/dia/SKILL.md`](skills/dia/SKILL.md) 复制到你的客户端技能目录即可：
+
+```bash
+# DeepSeek Harness (DSH)
+mkdir -p ~/.dsh/skills/dia && curl -fsSL https://raw.githubusercontent.com/DaBinBinah/dia-bridge/main/skills/dia/SKILL.md -o ~/.dsh/skills/dia/SKILL.md
+
+# Claude Code / Codex / OpenCode（如使用 ~/.claude/skills 或 ~/.agents/skills）
+mkdir -p ~/.claude/skills/dia && curl -fsSL https://raw.githubusercontent.com/DaBinBinah/dia-bridge/main/skills/dia/SKILL.md -o ~/.claude/skills/dia/SKILL.md
+```
+
 A Magpie (`kind: "tools"`) / OpenCode plugin that exposes the locally running **Dia** browser AI assistant (macOS `company.thebrowser.dia` / Windows `Dia`) to Claude Code, Codex, OpenCode, and other MCP-capable agents via a single `dia_ask(prompt)` tool.
 
 > **Terms of Service & Account Risk Warning / 风险提示**
