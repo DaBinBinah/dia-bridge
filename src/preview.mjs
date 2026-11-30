@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url"
 
 const exec = promisify(execFile)
 const MAX_INPUT = 1024 * 1024
+const RENDER_TIMEOUT_MS = process.platform === "win32" ? 20000 : 8000
 
 async function browserBinary() {
   const candidates = process.platform === "darwin"
@@ -43,7 +44,7 @@ if(svg){
 </script>`
 }
 
-export async function htmlPreview(file, { signal, deadlineMs = Date.now() + 8000,
+export async function htmlPreview(file, { signal, deadlineMs = Date.now() + RENDER_TIMEOUT_MS,
   cache = path.join(os.homedir(), ".cache", "dia-bridge", "previews") } = {}) {
   if (!/\.html?$/i.test(file) || deadlineMs - Date.now() < 1000) return
   const fh = await fs.open(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0))
@@ -72,7 +73,7 @@ export async function htmlPreview(file, { signal, deadlineMs = Date.now() + 8000
       "--no-first-run", "--no-default-browser-check", `--user-data-dir=${path.join(tmp, "profile")}`,
       "--window-size=1000,780", "--hide-scrollbars", "--virtual-time-budget=1000",
       `--screenshot=${png}`, pathToFileURL(input).href], {
-      signal, timeout: Math.max(1, Math.min(8000, deadlineMs - Date.now())), windowsHide: true,
+      signal, timeout: Math.max(1, Math.min(RENDER_TIMEOUT_MS, deadlineMs - Date.now())), windowsHide: true,
     })
     await fs.rename(png, output)
     return output

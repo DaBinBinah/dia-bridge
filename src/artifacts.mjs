@@ -49,7 +49,10 @@ export async function collectArtifacts(contextsDir, contextId, paths, snapshot) 
   const files = []
   for (const file of paths) {
     const ext = path.extname(file).toLowerCase()
-    if ((!images.has(ext) && !documents.has(ext)) || !file.startsWith(base) ||
+    const inArtifacts = file.startsWith(base) || (process.platform === "win32" &&
+      /^[a-z]:/i.test(base) && file[0]?.toUpperCase() === base[0].toUpperCase() &&
+      file.slice(1).startsWith(base.slice(1)))
+    if ((!images.has(ext) && !documents.has(ext)) || !inArtifacts ||
         /[\x00-\x1f<>]/.test(file) || path.relative(work, file).split(path.sep).some(p => p.startsWith("."))) continue
     try {
       const relative = path.relative(work, file)

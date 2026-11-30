@@ -93,8 +93,21 @@ test("delivery excludes historical, symlinked, outside-root and unsupported file
     const link = path.join(folder, "link.png")
     await fs.symlink(outside, link)
     paths.push(link)
+  } else {
+    const hardlink = path.join(folder, "hardlink.png")
+    await fs.link(outside, hardlink)
+    const outsideDir = path.join(dir, "outside-dir")
+    await fs.mkdir(outsideDir, { recursive: true })
+    await fs.writeFile(path.join(outsideDir, "junc.png"), "escaped")
+    const junction = path.join(folder, "junc")
+    await fs.symlink(outsideDir, junction, "junction")
+    paths.push(hardlink, path.join(junction, "junc.png"))
   }
   assert.deepEqual(await collectArtifacts(dir, "c", paths, snapshot), [{ path: fresh, preview: fresh }])
+  if (process.platform === "win32") {
+    const lowerFresh = fresh[0].toLowerCase() + fresh.slice(1)
+    assert.deepEqual(await collectArtifacts(dir, "c", [lowerFresh], snapshot), [{ path: lowerFresh, preview: lowerFresh }])
+  }
 })
 
 test("uploading one artifact does not suppress a second one from Write", () => {

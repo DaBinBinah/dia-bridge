@@ -200,18 +200,28 @@ Add-Type -AssemblyName System.Windows.Forms
         }
         $name = ""
         $autoId = ""
+        $helpText = ""
+        $className = ""
         $isOffscreen = $false
         $ctrlType = $el.Current.ControlType
         try { $name = [string]$el.Current.Name } catch {}
         try { $autoId = [string]$el.Current.AutomationId } catch {}
+        try { $helpText = [string]$el.Current.HelpText } catch {}
+        try { $className = [string]$el.Current.ClassName } catch {}
         try { $isOffscreen = [bool]$el.Current.IsOffscreen } catch {}
 
-        $label = "$name $autoId"
-        $score = 0
-        if (-not $isOffscreen) { $score += 100 }
+        if ($isOffscreen) {
+          continue
+        }
+
+        $label = "$name $autoId $helpText $className"
+        if ($label -match '(address|url|omnibox|location\\s*bar|search\\s*bar|\\u5730\\u5740|\\u7f51\\u5740)') {
+          continue
+        }
+
+        $score = 100
         if ($ctrlType -eq [System.Windows.Automation.ControlType]::Document) { $score += 10 }
         if ($label -match '(chat|ask|prompt|message|assistant|dia)') { $score += 30 }
-        if ($label -match '(address|url|omnibox|location bar)') { $score -= 50 }
 
         $candidates += [PSCustomObject]@{
           Element = $el
@@ -260,7 +270,7 @@ Add-Type -AssemblyName System.Windows.Forms
       [System.Windows.Automation.Condition[]]@($btnTypeCond, $btnEnabledCond)
     )
 
-    $labelPattern = '(send|submit|ask|arrow\.up|\\u53d1\\u9001|\\u63d0\\u4ea4)'
+    $labelPattern = '(send|submit|ask|arrow\\.up|\\u53d1\\u9001|\\u63d0\\u4ea4)'
     foreach ($root in $roots) {
       try {
         $buttons = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $btnCond)
@@ -285,10 +295,28 @@ Add-Type -AssemblyName System.Windows.Forms
     return $null
   }
 
+  function Test-InputFocused($inputEl) {
+    try {
+      if ($inputEl.Current.HasKeyboardFocus) {
+        return $true
+      }
+    } catch {}
+    try {
+      $focused = [System.Windows.Automation.AutomationElement]::FocusedElement
+      if ($focused -and [System.Windows.Automation.Automation]::Compare($focused, $inputEl)) {
+        return $true
+      }
+    } catch {}
+    return $false
+  }
+
   function Send-EnterKey($inputEl) {
     try {
       $inputEl.SetFocus()
-      Start-Sleep -Milliseconds 50
+      Start-Sleep -Milliseconds 60
+      if (-not (Test-InputFocused $inputEl)) {
+        return $false
+      }
       [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
       return $true
     } catch {
@@ -381,7 +409,7 @@ Add-Type -AssemblyName System.Windows.Forms
   $normPrompt = $promptText -replace "\`r\`n", "\`n"
   $normReadback = $readback -replace "\`r\`n", "\`n"
 
-  if ($normReadback -ne $normPrompt) {
+  if (-not [string]::Equals($normReadback, $normPrompt, [StringComparison]::Ordinal)) {
     try { $inputEl.SetFocus() } catch {}
     Start-Sleep -Milliseconds 50
     $valPattern.SetValue($promptText)
@@ -390,36 +418,37 @@ Add-Type -AssemblyName System.Windows.Forms
     $normReadback = $readback -replace "\`r\`n", "\`n"
   }
 
-  try { $inputEl.SetFocus() } catch {}
-  Start-Sleep -Milliseconds 50
+  if (-not [string]::Equals($normReadback, $normPrompt, [StringComparison]::Ordinal)) {
+    Emit-Json @{
+      ok = $false
+      error = 'VALUE_WRITE_MISMATCH'
+      detail = "Target input value did not match prompt after ValuePattern.SetValue (expected $($normPrompt.Length) chars, got $($normReadback.Length) chars)"
+    }
+    exit 0
+  }
 
-  $submitMethod = 'sendkeys_enter'
+  $submitMethod = $null
   $sendBtn = Find-SendButton $inputEl $targetWin
   if ($sendBtn) {
     try {
       $sendBtn.Pattern.Invoke()
       $submitMethod = 'uia_invoke_button'
     } catch {
-      [void](Send-EnterKey $inputEl)
-      $submitMethod = 'sendkeys_enter'
+      Emit-Json @{ ok = $false; error = 'SUBMIT_UNCONFIRMED'; detail = 'Could not confirm Send. Check Dia before retrying.' }
+      exit 0
     }
-  } else {
-    [void](Send-EnterKey $inputEl)
   }
 
-  Start-Sleep -Milliseconds 180
-  $remaining = ''
-  try { $remaining = [string]$valPattern.Current.Value } catch {}
-  $normRemaining = $remaining -replace "\`r\`n", "\`n"
-  if ($normRemaining -eq $normPrompt) {
-    if ($submitMethod -eq 'uia_invoke_button') {
-      [void](Send-EnterKey $inputEl)
-      $submitMethod = 'uia_invoke_button+sendkeys_enter'
-    } elseif ($sendBtn) {
-      try {
-        $sendBtn.Pattern.Invoke()
-        $submitMethod = 'sendkeys_enter+uia_invoke_button'
-      } catch {}
+  if (-not $submitMethod) {
+    if (Send-EnterKey $inputEl) {
+      $submitMethod = 'sendkeys_enter'
+    } else {
+      Emit-Json @{
+        ok = $false
+        error = 'FOCUS_FAILED'
+        detail = 'Target input did not receive keyboard focus before sending Enter'
+      }
+      exit 0
     }
   }
 
@@ -428,7 +457,7 @@ Add-Type -AssemblyName System.Windows.Forms
     method = $submitMethod
     pid = $targetPid
     length = $promptText.Length
-    readbackMatched = ($normReadback -eq $normPrompt)
+    readbackMatched = $true
   }
 `
 
