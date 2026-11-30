@@ -1,6 +1,7 @@
 import crypto from "node:crypto"
 import http from "node:http"
 import readline from "node:readline"
+import { deliveryOptions } from "./artifacts.mjs"
 import { createDiaBridge, MAX_TIMEOUT_MS, MIN_TIMEOUT_MS } from "./bridge.mjs"
 
 export const MCP_PROTOCOL_VERSION = "2025-03-26"
@@ -13,6 +14,7 @@ export const MCP_TOOL_DEFINITION = {
   inputSchema: {
     type: "object",
     properties: {
+      ...deliveryOptions,
       prompt: {
         type: "string",
         description: "The prompt to send to the Dia browser AI assistant.",
@@ -197,6 +199,8 @@ export function createMcpDispatcher(options = {}) {
         if (name === "dia_ask") {
           text = await bridge.ask(args?.prompt, {
             timeoutMs: args?.timeoutMs,
+            deliverArtifacts: args?.deliverArtifacts === true,
+            waitOnly: args?.waitOnly === true,
             signal: controller.signal,
           })
         } else if (name === "dia_status") {

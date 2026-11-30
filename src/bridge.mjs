@@ -2,12 +2,14 @@ import fs from "node:fs/promises"
 import { checkDiaEnvironment, DIA_BUNDLE_ID, submitPromptViaAX } from "./ax.mjs"
 import {
   DiaAbortedError,
+  DiaBridgeError,
   DiaPlatformError,
   DiaTimeoutError,
   DiaValidationError,
 } from "./errors.mjs"
 import { createLogger } from "./logger.mjs"
 import { DiaMutex } from "./mutex.mjs"
+import { htmlPreview } from "./preview.mjs"
 import {
   captureSnapshot,
   getDefaultContextsDir,
@@ -136,6 +138,9 @@ export function createDiaBridge(config = {}) {
         Date.now() - pendingSubmission.submittedAt < dedupWindowMs
 
       let snapshot
+      if (options.waitOnly && !canReusePending) {
+        throw new DiaBridgeError("NO_PENDING_REQUEST", "No matching pending Dia request. Nothing was submitted.")
+      }
       if (canReusePending) {
         snapshot = pendingSubmission.snapshot
         log.debug("reusing pending submission after prior timeout/abort; skipping duplicate submit", {
@@ -167,11 +172,18 @@ export function createDiaBridge(config = {}) {
         pollIntervalMs,
         settleMs,
         workFallbackSettleMs,
+        artifactPrompt: options.deliverArtifacts ? prompt : undefined,
       })
 
+      for (const file of result.files ?? []) {
+        if (!file.preview) {
+          try { file.preview = await htmlPreview(file.path, { signal, deadlineMs }) } catch {}
+          if (signal?.aborted) throw new DiaAbortedError(signal.reason)
+        }
+      }
       pendingSubmission = null
       log.debug("received answer", { contextId: result.contextId, source: result.source })
-      return result.answer
+      return result.files?.length ? JSON.stringify({ answer: result.answer, files: result.files }) : result.answer
     } finally {
       await release()
     }

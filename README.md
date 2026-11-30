@@ -23,6 +23,8 @@ mkdir -p ~/.dsh/skills/dia && curl -fsSL https://raw.githubusercontent.com/DaBin
 mkdir -p ~/.claude/skills/dia && curl -fsSL https://raw.githubusercontent.com/DaBinBinah/dia-bridge/main/skills/dia/SKILL.md -o ~/.claude/skills/dia/SKILL.md
 ```
 
+**在同一台电脑的 DSH 里收作品**：更新插件和上面的 `/dia` 技能后，直接输入 `/dia 画一只骑车的鹈鹕`。技能会把本轮生成的 HTML、图片或 PDF 交给 DSH 的 `present` 工具；图片直接内嵌，HTML 保留可打开的原件。对于带内嵌 SVG 的 HTML 插画，若本机有 Chrome 或 Edge，还会生成静态 PNG 预览。没有浏览器、不支持快照或渲染超时，仍会附原件，不自动执行页面脚本。预览缓存在 `~/.cache/dia-bridge/previews`，可以删除。源文件要保留；客户端权限须允许打开本机文件。远程 MCP 没有共享文件系统时不支持此本地交付模式。
+
 A Magpie (`kind: "tools"`) / OpenCode plugin that exposes the locally running **Dia** browser AI assistant (macOS `company.thebrowser.dia` / Windows `Dia`) to Claude Code, Codex, OpenCode, and other MCP-capable agents via a single `dia_ask(prompt)` tool.
 
 > **Terms of Service & Account Risk Warning / 风险提示**
