@@ -1,5 +1,7 @@
 # dia-bridge
 
+> **先说清楚**：这是一套基于 **MCP** 的桥接方案，不是纯网络协议反代。因为目前 Dia 只有 macOS 和 Windows 桌面端（没有 Linux 版），所以跑 Dia 的机器必须是桌面系统——**当前版本已支持 macOS**（Windows 暂未适配），Linux 电脑可以把服务跑在 Mac 上，再通过 SSH 隧道或 Tailscale 远程连过来用。
+
 A Magpie (`kind: "tools"`) / OpenCode plugin that exposes the locally running macOS **Dia** browser AI assistant (`company.thebrowser.dia`) to Claude Code, Codex, OpenCode, and other MCP-capable agents via a single `dia_ask(prompt)` tool.
 
 > **Terms of Service & Account Risk Warning / 风险提示**

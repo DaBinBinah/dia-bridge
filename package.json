@@ -1,11 +1,11 @@
 {
   "name": "dia-bridge",
-  "version": "0.1.0",
-  "description": "Magpie tools plugin that bridges Dia browser AI via macOS Accessibility (AX)",
+  "version": "0.1.1",
+  "description": "Magpie tools plugin & standalone MCP server bridging Dia browser AI via macOS Accessibility (AX)",
   "type": "module",
   "main": "./index.mjs",
   "bin": {
-    "dia-bridge-mcp": "./bin/dia-bridge-mcp.mjs"
+    "dia-bridge-mcp": "bin/dia-bridge-mcp.mjs"
   },
   "files": [
     "index.mjs",
@@ -28,7 +28,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/DaBinBinah/dia-bridge.git"
+    "url": "git+https://github.com/DaBinBinah/dia-bridge.git"
   },
   "homepage": "https://github.com/DaBinBinah/dia-bridge#readme",
   "bugs": {
