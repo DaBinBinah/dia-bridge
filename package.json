@@ -1,6 +1,6 @@
 {
   "name": "dia-bridge",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "把 Dia 浏览器内置 AI 变成 MCP 工具，给 Claude Code / Magpie 用（支持 macOS / Windows，Linux 可远程连）| Bridge Dia browser AI into MCP tools for Claude Code & Magpie",
   "type": "module",
   "main": "./index.mjs",
@@ -48,8 +48,13 @@
     "test": "node --test test/*.test.mjs"
   },
   "magpie": {
-    "name": "dia-bridge",
+    "name": "Dia Bridge",
     "kind": "tools",
-    "maxConcurrency": 1
+    "maxConcurrency": 1,
+    "summary": {
+      "zh": "把 Dia 浏览器内置 AI 变成 MCP 工具，给 Claude Code / Magpie 用（支持 macOS / Windows，Linux 可远程连）。",
+      "en": "Bridge Dia browser AI into MCP tools (dia_ask, dia_status, dia_get_chat_history) for Magpie & Claude Code on macOS and Windows."
+    },
+    "icon": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='6' fill='%23111827'/><path d='M6 7h4.5a5 5 0 0 1 0 10H6V7zm2.5 2.2v5.6h2a2.8 2.8 0 0 0 0-5.6h-2z' fill='%23FFFFFF'/><circle cx='18' cy='12' r='2' fill='%2338BDF8'/></svg>"
   }
 }
