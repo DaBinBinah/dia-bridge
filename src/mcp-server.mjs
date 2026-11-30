@@ -1,11 +1,13 @@
 import crypto from "node:crypto"
 import http from "node:http"
+import { createRequire } from "node:module"
 import readline from "node:readline"
 import { deliveryOptions } from "./artifacts.mjs"
 import { createDiaBridge, MAX_TIMEOUT_MS, MIN_TIMEOUT_MS } from "./bridge.mjs"
 
 export const MCP_PROTOCOL_VERSION = "2025-03-26"
 export const STANDALONE_DEFAULT_TIMEOUT_MS = 120000
+const { version } = createRequire(import.meta.url)("../package.json")
 
 export const MCP_TOOL_DEFINITION = {
   name: "dia_ask",
@@ -123,7 +125,7 @@ export function createMcpDispatcher(options = {}) {
 
   const serverInfo = {
     name: options.name ?? "dia-bridge",
-    version: options.version ?? "0.2.0",
+    version: options.version ?? version,
   }
 
   const inflight = new Map()

@@ -347,7 +347,7 @@ export async function pollForNewAnswer(
           for (let i = records.length - 1; i >= 0; i--) {
             const record = records[i]
             const matched = artifactPrompt !== undefined && matchesQuery(record.query, artifactPrompt)
-            if (artifactPrompt !== undefined && typeof record.query === "string" && !matched) continue
+            if (artifactPrompt !== undefined && !matched) continue
             const answer = extractAnswerFromFeedbackEntry(record)
             const paths = matched ? artifactPaths(record, path.join(contextDir, "work")) : []
             if (answer || paths.length) {

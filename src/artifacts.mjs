@@ -17,8 +17,10 @@ export const deliveryOptions = {
 
 export function matchesQuery(query, prompt) {
   if (typeof query !== "string") return false
-  return query.trim() === prompt.trim() ||
-    query.trimEnd().endsWith(`<user-message>\n${prompt}\n</user-message>`)
+  const normalized = query.replace(/\r\n/g, "\n")
+  const expected = prompt.replace(/\r\n/g, "\n")
+  return normalized.trim() === expected.trim() ||
+    normalized.trimEnd().endsWith(`<user-message>\n${expected}\n</user-message>`)
 }
 
 // Use the typed tool inputs of this feedback record, never paths in assistant prose.

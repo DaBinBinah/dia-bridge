@@ -17,10 +17,10 @@ test("local MCP delivers only artifacts named by this turn; waitOnly never resub
   const logs = path.join(context, "logs")
   await fs.mkdir(site, { recursive: true })
   await fs.mkdir(logs)
-  let submits = 0
+  let submits = 0, checks = 0
   const bridge = createDiaBridge({ contextsDir: dir, lockFilePath: path.join(dir, "lock"),
     pollIntervalMs: 10, settleMs: 15, deps: {
-      checkEnv: async () => {}, submitPrompt: async () => { submits++ },
+      checkEnv: async () => { checks++ }, submitPrompt: async () => { submits++ },
     } })
   const dispatcher = createMcpDispatcher({ bridge })
   const ask = async (extra = {}) => (await dispatcher.handleMessage({ jsonrpc: "2.0",
@@ -31,18 +31,20 @@ test("local MCP delivers only artifacts named by this turn; waitOnly never resub
   assert.equal(submits, 0)
   assert.equal((await ask()).isError, true)
   assert.equal(submits, 1)
-  const record = { query: "<user-context>time</user-context>\n\n<user-message>\n画鹈鹕\n</user-message>",
+  const record = { query: "<user-context>time</user-context>\r\n\r\n<user-message>\r\n画鹈鹕\r\n</user-message>",
     turns: [{ text: "已画好", tools: [{ tool: "upload_artifact",
       input: { site_root: site, relative_path: "" } }] }] }
   await fs.writeFile(file, "<!doctype html><title>pelican</title>")
   await fs.writeFile(path.join(logs, "feedback.jsonl"),
-    [record, { ...record, query: "unrelated", answer: "wrong turn" }].map(r => JSON.stringify(r)).join("\n") + "\n")
+    [record, { ...record, query: "unrelated", answer: "wrong turn" }, { answer: "uncorrelated" }]
+      .map(r => JSON.stringify(r)).join("\n") + "\n")
   const result = await ask({ waitOnly: true })
   assert.equal(result.isError, false)
   assert.deepEqual(JSON.parse(result.content[0].text), { answer: "已画好", files: [{ path: file }] })
   assert.deepEqual(result.structuredContent, JSON.parse(result.content[0].text))
   assert.equal((await ask({ waitOnly: true })).isError, true)
   assert.equal(submits, 1)
+  assert.equal(checks, 1)
 })
 
 test("JSON-looking reply text cannot supply delivery metadata", async () => {

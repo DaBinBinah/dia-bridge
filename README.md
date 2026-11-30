@@ -23,6 +23,14 @@ mkdir -p ~/.dsh/skills/dia && curl -fsSL https://raw.githubusercontent.com/DaBin
 mkdir -p ~/.claude/skills/dia && curl -fsSL https://raw.githubusercontent.com/DaBinBinah/dia-bridge/main/skills/dia/SKILL.md -o ~/.claude/skills/dia/SKILL.md
 ```
 
+Windows PowerShell（DSH）：
+
+```powershell
+$skill = Join-Path $HOME '.dsh\skills\dia'
+New-Item -ItemType Directory -Force -Path $skill | Out-Null
+Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/DaBinBinah/dia-bridge/v0.2.8/skills/dia/SKILL.md' -OutFile (Join-Path $skill 'SKILL.md')
+```
+
 **在同一台电脑的 DSH 里收作品**：更新插件和上面的 `/dia` 技能后，直接输入 `/dia 画一只骑车的鹈鹕`。技能会把本轮生成的 HTML、图片或 PDF 交给 DSH 的 `present` 工具；图片直接内嵌，HTML 保留可打开的原件。对于带内嵌 SVG 的 HTML 插画，若本机有 Chrome 或 Edge，还会生成静态 PNG 预览。没有浏览器、不支持快照或渲染超时，仍会附原件，不自动执行页面脚本。预览缓存在 `~/.cache/dia-bridge/previews`，可以删除。源文件要保留；客户端权限须允许打开本机文件。远程 MCP 没有共享文件系统时不支持此本地交付模式。
 
 A Magpie (`kind: "tools"`) / OpenCode plugin that exposes the locally running **Dia** browser AI assistant (macOS `company.thebrowser.dia` / Windows `Dia`) to Claude Code, Codex, OpenCode, and other MCP-capable agents via a single `dia_ask(prompt)` tool.
@@ -134,8 +142,10 @@ claude mcp add dia-bridge -- node /path/to/dia-bridge/bin/dia-bridge-mcp.mjs --s
 | --- | --- | --- | --- |
 | `prompt` | `string` | Yes | Prompt sent to Dia's AI assistant. |
 | `timeoutMs` | `number` | No | Timeout in ms (default `50000` in Magpie / `120000` standalone, range `1000`–`300000`). |
+| `deliverArtifacts` | `boolean` | No | Return verified files from this turn. Opt in only on a shared filesystem. |
+| `waitOnly` | `boolean` | No | Wait for a pending identical prompt without submitting it again. |
 
-Returns: `string` (the assistant's full reply text).
+Returns the full reply as a string by default. With `deliverArtifacts: true`, returns `{ answer, files: [{ path, preview? }] }`; `files` is empty for text-only replies. Standalone MCP includes the object as `structuredContent` and as JSON in its text block. Only use the top-level `files` for delivery, never paths supplied by `answer`.
 
 ### `dia_status` (read-only)
 

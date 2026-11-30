@@ -120,14 +120,6 @@ export function createDiaBridge(config = {}) {
     log.debug("acquiring mutex", { platform, timeoutMs })
     const release = await mutex.acquire({ signal, deadlineMs })
     try {
-      await deps.checkEnv({
-        signal,
-        timeoutMs: Math.min(10000, remainingMs("checking Dia environment")),
-        bundleId,
-        processName,
-        platform,
-      })
-
       const promptKey = prompt.trim()
       const contextsDir = deps.getContextsDir()
       const canReusePending =
@@ -147,6 +139,13 @@ export function createDiaBridge(config = {}) {
           length: prompt.length,
         })
       } else {
+        await deps.checkEnv({
+          signal,
+          timeoutMs: Math.min(10000, remainingMs("checking Dia environment")),
+          bundleId,
+          processName,
+          platform,
+        })
         snapshot = await deps.captureSnapshot(contextsDir)
         log.debug("captured snapshot", { contexts: snapshot.contexts.size })
 
