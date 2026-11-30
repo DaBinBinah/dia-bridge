@@ -209,7 +209,13 @@ export function extractAnswerFromFeedbackEntry(entry) {
       const item = list[i]
       if (!item || typeof item !== "object") continue
       const role = String(item.role || item.author || item.sender || item.type || "").toLowerCase()
-      if (role === "assistant" || role === "model" || role === "ai" || role === "final") {
+      const isAssistantTurn =
+        role === "assistant" ||
+        role === "model" ||
+        role === "ai" ||
+        role === "final" ||
+        (!role && key === "turns")
+      if (isAssistantTurn) {
         const text =
           extractTextFromContent(item.content) ||
           extractTextFromContent(item.text) ||

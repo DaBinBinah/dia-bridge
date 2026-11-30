@@ -160,90 +160,86 @@ function isWritableTextArea(el) {
 }
 
 function inspectWindowTextAreas(win) {
+  var chatTextArea = null;
+  var fallbackTextArea = null;
+  var sendBtn = null;
+  var readOnlyBubbles = 0;
+  var btnPattern = /(send|submit|ask|arrow\\.up|发送|提交|傳送)/i;
+
+  // Native-only BFS skipping AXWebArea avoids traversing webpage DOMs (such as
+  // Google search textareas) and cuts AX scanning from ~16s down to ~1-2s.
   var queue = [{ el: win, depth: 0 }];
   var visited = 0;
-  var maxNodes = 1500;
-  var maxDepth = 18;
-  var writable = null;
-  var readOnlyBubbles = 0;
+  var maxNodes = 600;
+  var maxDepth = 24;
 
   while (queue.length > 0 && visited < maxNodes) {
     var item = queue.shift();
     visited += 1;
-    var el = item.el;
+    var node = item.el;
+    var role = "";
     try {
-      if (el.role() === "AXTextArea") {
-        if (!writable && isWritableTextArea(el)) {
-          writable = el;
-        } else {
-          var val = unwrapStr(el.value ? el.value() : "");
-          if (val.trim().length > 0) {
-            readOnlyBubbles += 1;
+      role = node.role();
+    } catch (e) {
+      continue;
+    }
+
+    // Never descend into webpage content (AXWebArea) so we never mistake a
+    // webpage's <textarea> for Dia's native AI chat input.
+    if (role === "AXWebArea") {
+      continue;
+    }
+
+    if (role === "AXTextArea") {
+      if (isWritableTextArea(node)) {
+        var desc = "";
+        try { desc = unwrapStr(node.description ? node.description() : ""); } catch (e) {}
+        if (desc === "text entry area") {
+          chatTextArea = node;
+          // Active chat panel input found at shallow depth; stop scanning immediately
+          // instead of traversing dozens of read-only history bubbles.
+          break;
+        }
+        fallbackTextArea = node;
+      } else {
+        readOnlyBubbles += 1;
+      }
+      continue;
+    }
+
+    if (!sendBtn && role === "AXButton") {
+      try {
+        if (node.enabled() !== false) {
+          var label = [
+            unwrapStr(node.title ? node.title() : ""),
+            unwrapStr(node.description ? node.description() : ""),
+            unwrapStr(node.help ? node.help() : ""),
+          ].join(" ");
+          if (btnPattern.test(label)) {
+            sendBtn = node;
           }
         }
-      }
-    } catch (e) {}
+      } catch (e) {}
+    }
+
     if (item.depth >= maxDepth) continue;
     var children = [];
     try {
-      children = el.uiElements();
+      children = node.uiElements();
     } catch (e) {
       children = [];
     }
-    for (var i = 0; i < children.length; i++) {
-      queue.push({ el: children[i], depth: item.depth + 1 });
+    for (var j = 0; j < children.length; j++) {
+      queue.push({ el: children[j], depth: item.depth + 1 });
     }
   }
-  return { textArea: writable, bubbles: readOnlyBubbles };
-}
 
-function findSendButton(textArea, win) {
-  var roots = [];
-  try {
-    var p1 = textArea.attributes.byName("AXParent").value();
-    if (p1) {
-      roots.push(p1);
-      try {
-        var p2 = p1.attributes.byName("AXParent").value();
-        if (p2) roots.push(p2);
-      } catch (e) {}
-    }
-  } catch (e) {}
-  roots.push(win);
-
-  var pattern = /(send|submit|ask|arrow\\.up|发送|提交)/i;
-  for (var r = 0; r < roots.length; r++) {
-    var queue = [{ el: roots[r], depth: 0 }];
-    var visited = 0;
-    while (queue.length > 0 && visited < 400) {
-      var item = queue.shift();
-      visited += 1;
-      var el = item.el;
-      try {
-        if (el.role() === "AXButton" && el.enabled() !== false) {
-          var label = [
-            unwrapStr(el.title ? el.title() : ""),
-            unwrapStr(el.description ? el.description() : ""),
-            unwrapStr(el.help ? el.help() : ""),
-          ].join(" ");
-          if (pattern.test(label)) {
-            return el;
-          }
-        }
-      } catch (e) {}
-      if (item.depth >= 6) continue;
-      var children = [];
-      try {
-        children = el.uiElements();
-      } catch (e) {
-        children = [];
-      }
-      for (var i = 0; i < children.length; i++) {
-        queue.push({ el: children[i], depth: item.depth + 1 });
-      }
-    }
-  }
-  return null;
+  return {
+    textArea: chatTextArea || fallbackTextArea,
+    isChatPanel: Boolean(chatTextArea),
+    sendBtn: sendBtn,
+    bubbles: readOnlyBubbles,
+  };
 }
 
 function postKeyCodeToPid(pid, keyCode) {
@@ -331,15 +327,23 @@ function run() {
   }
 
   var textArea = null;
-  var targetWindow = null;
+  var isChatPanel = false;
+  var sendBtn = null;
   var bubbles = 0;
-  for (var w = 0; w < windows.length; w++) {
-    var inspected = inspectWindowTextAreas(windows[w]);
-    if (inspected.textArea) {
-      textArea = inspected.textArea;
-      bubbles = inspected.bubbles;
-      targetWindow = windows[w];
-      break;
+  for (var attempt = 0; attempt < 3 && !textArea; attempt++) {
+    if (attempt > 0) {
+      delay(0.4);
+      try { windows = proc.windows(); } catch (e) {}
+    }
+    for (var w = 0; w < windows.length; w++) {
+      var inspected = inspectWindowTextAreas(windows[w]);
+      if (inspected.textArea) {
+        textArea = inspected.textArea;
+        isChatPanel = inspected.isChatPanel;
+        sendBtn = inspected.sendBtn || null;
+        bubbles = inspected.bubbles;
+        break;
+      }
     }
   }
   if (!textArea) {
@@ -362,8 +366,11 @@ function run() {
   focusTextArea(textArea);
 
   var submitMethod = "cg_return";
-  var sendBtn = findSendButton(textArea, targetWindow);
-  if (sendBtn) {
+  if (isChatPanel) {
+    // Active Dia AI chat panel submits directly on Return.
+    postReturnKeyToPid(pid);
+    submitMethod = "cg_return";
+  } else if (sendBtn) {
     try {
       sendBtn.actions.byName("AXPress").perform();
       submitMethod = "ax_send_button";
@@ -407,6 +414,7 @@ function run() {
   return JSON.stringify({
     ok: true,
     method: submitMethod,
+    isChatPanel: isChatPanel,
     bubbles: bubbles,
     pid: pid,
     length: promptText.length,
@@ -467,7 +475,7 @@ export async function submitPromptViaAX(
   prompt,
   {
     signal,
-    timeoutMs = 15000,
+    timeoutMs = 25000,
     bundleId = DIA_BUNDLE_ID,
     execOsascript = runOsascript,
   } = {},

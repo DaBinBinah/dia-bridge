@@ -126,7 +126,7 @@ export function createDiaBridge(config = {}) {
 
       const submitRes = await deps.submitPrompt(prompt, {
         signal,
-        timeoutMs: Math.min(15000, remainingMs(backend.submitStage)),
+        timeoutMs: Math.min(25000, remainingMs(backend.submitStage)),
         bundleId,
         processName,
       })

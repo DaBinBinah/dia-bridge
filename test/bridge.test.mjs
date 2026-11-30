@@ -97,6 +97,15 @@ test("extractAnswerFromFeedbackEntry handles multiple schemas and skips thinking
 
   assert.equal(
     store.extractAnswerFromFeedbackEntry({
+      query: "say BRIDGE_OK",
+      turns: [{ timestamp: "2026-11-30T11:25:00Z", text: "BRIDGE_OK", duration_ms: 1200 }],
+      summary: { turns: 1 },
+    }),
+    "BRIDGE_OK",
+  )
+
+  assert.equal(
+    store.extractAnswerFromFeedbackEntry({
       assistant_response: [
         { type: "thinking", thinking: "secret chain of thought" },
         { type: "text", text: "Hello " },
