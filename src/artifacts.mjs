@@ -47,6 +47,7 @@ export async function collectArtifacts(contextsDir, contextId, paths, snapshot) 
   const canonicalWork = path.join(await fs.realpath(contextsDir), contextId, "work")
   const previous = snapshot.contexts.get(contextId)?.workFiles
   const files = []
+  const delivered = new Set()
   for (const file of paths) {
     const ext = path.extname(file).toLowerCase()
     const inArtifacts = file.startsWith(base) || (process.platform === "win32" &&
@@ -56,12 +57,14 @@ export async function collectArtifacts(contextsDir, contextId, paths, snapshot) 
         /[\x00-\x1f<>]/.test(file) || path.relative(work, file).split(path.sep).some(p => p.startsWith("."))) continue
     try {
       const relative = path.relative(work, file)
+      if (delivered.has(relative)) continue
       if (await fs.realpath(file) !== path.join(canonicalWork, relative)) continue
       const st = await fs.lstat(file)
       const old = previous?.get(relative)
       if (!st.isFile() || !st.size || st.nlink !== 1 || st.mtimeMs < snapshot.capturedAt - 1000 ||
           (old && st.size === old.size && st.mtimeMs === old.mtimeMs)) continue
       files.push({ path: file, ...(images.has(ext) ? { preview: file } : {}) })
+      delivered.add(relative)
       if (files.length === 4) break
     } catch { /* Incomplete, removed or inaccessible output. */ }
   }

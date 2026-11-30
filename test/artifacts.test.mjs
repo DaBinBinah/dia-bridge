@@ -107,6 +107,8 @@ test("delivery excludes historical, symlinked, outside-root and unsupported file
   if (process.platform === "win32") {
     const lowerFresh = fresh[0].toLowerCase() + fresh.slice(1)
     assert.deepEqual(await collectArtifacts(dir, "c", [lowerFresh], snapshot), [{ path: lowerFresh, preview: lowerFresh }])
+    const upperFresh = fresh[0].toUpperCase() + fresh.slice(1)
+    assert.deepEqual(await collectArtifacts(dir, "c", [upperFresh, lowerFresh], snapshot), [{ path: upperFresh, preview: upperFresh }])
   }
 })
 
