@@ -131,6 +131,10 @@ Returns: JSON list of recent `{ contextId, updatedAt, answer }` entries without 
 - `DIA_CONTEXTS_DIR`: Override the default Dia `AgentServer/contexts` directory (useful for non-default Dia profiles or custom Windows install locations).
 - `DIA_LOG_LEVEL`: Structured diagnostic log level written to `stderr` (`debug` | `info` | `warn` | `error` | `silent`, default `warn`).
 
+## 联系与反馈 / Contact
+
+有问题、Bug 或建议欢迎联系我的 X (Twitter)：[@yedabinbinah](https://x.com/yedabinbinah)
+
 ## License
 
 MIT
