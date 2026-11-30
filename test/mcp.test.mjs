@@ -100,8 +100,12 @@ test("Streamable HTTP MCP server: initialize, tools/list, tools/call, health, an
       body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
     })
     const listBody = await listRes.json()
-    assert.equal(listBody.result.tools.length, 1)
-    assert.equal(listBody.result.tools[0].name, "dia_ask")
+    assert.deepEqual(
+      listBody.result.tools.map((t) => t.name),
+      ["dia_ask", "dia_status", "dia_get_chat_history"],
+    )
+    assert.equal(listBody.result.tools[1].annotations.readOnlyHint, true)
+    assert.equal(listBody.result.tools[2].annotations.readOnlyHint, true)
 
     // 6. tools/call success
     const callRes = await fetch(server.url, {
@@ -117,6 +121,39 @@ test("Streamable HTTP MCP server: initialize, tools/list, tools/call, health, an
     const callBody = await callRes.json()
     assert.equal(callBody.result.isError, false)
     assert.equal(callBody.result.content[0].text, "MCP_OK:你好 Dia")
+
+    // 6b. dia_status and dia_get_chat_history
+    const statusRes = await fetch(server.url, {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 31,
+        method: "tools/call",
+        params: { name: "dia_status", arguments: {} },
+      }),
+    })
+    const statusBody = await statusRes.json()
+    assert.equal(statusBody.result.isError, false)
+    const parsedStatus = JSON.parse(statusBody.result.content[0].text)
+    assert.equal(parsedStatus.ok, true)
+    assert.equal(parsedStatus.busy, false)
+
+    const histRes = await fetch(server.url, {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 32,
+        method: "tools/call",
+        params: { name: "dia_get_chat_history", arguments: { limit: 3 } },
+      }),
+    })
+    const histBody = await histRes.json()
+    assert.equal(histBody.result.isError, false)
+    const parsedHist = JSON.parse(histBody.result.content[0].text)
+    assert.equal(parsedHist.count, 1)
+    assert.equal(parsedHist.items[0].answer, "MCP_OK:你好 Dia")
 
     // 7. tools/call validation error returned as isError: true
     const badArgRes = await fetch(server.url, {

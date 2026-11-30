@@ -31,6 +31,8 @@ test("Magpie plugin export contract: single exported plugin function and valid t
   const hooks = await DiaBridgePlugin({})
   assert.ok(hooks.tool)
   assert.ok(hooks.tool.dia_ask)
+  assert.ok(hooks.tool.dia_status)
+  assert.ok(hooks.tool.dia_get_chat_history)
   assert.equal(typeof hooks.tool.dia_ask.description, "string")
   assert.equal(typeof hooks.tool.dia_ask.execute, "function")
   assert.equal(hooks.tool.dia_ask.args.type, "object")

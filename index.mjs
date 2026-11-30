@@ -25,6 +25,25 @@ export const DIA_ASK_SCHEMA = {
   additionalProperties: false,
 }
 
+export const DIA_STATUS_SCHEMA = {
+  type: "object",
+  properties: {},
+  additionalProperties: false,
+}
+
+export const DIA_HISTORY_SCHEMA = {
+  type: "object",
+  properties: {
+    limit: {
+      type: "number",
+      description: "Maximum number of recent Dia answers to return (default 5, max 50).",
+      minimum: 1,
+      maximum: 50,
+    },
+  },
+  additionalProperties: false,
+}
+
 /**
  * Magpie / OpenCode tools plugin entrypoint.
  * Note: Magpie invokes every exported function in the entry module as a plugin,
@@ -55,6 +74,22 @@ export const DiaBridgePlugin = async (_input, options = {}) => {
           })
         },
       },
+      dia_status: {
+        description:
+          "Read-only diagnostic check for Dia browser running state, macOS Accessibility / Windows UIA readiness, mutex busy state, and AgentServer contexts directory.",
+        args: DIA_STATUS_SCHEMA,
+        async execute(_args, ctx) {
+          return await bridge.getStatus({ signal: ctx?.abort })
+        },
+      },
+      dia_get_chat_history: {
+        description:
+          "Read recent Dia AI assistant replies directly from local AgentServer/contexts/*/logs/feedback.jsonl on disk (read-only, instant, no UI automation).",
+        args: DIA_HISTORY_SCHEMA,
+        async execute(args) {
+          return await bridge.getHistory({ limit: args?.limit })
+        },
+      },
     },
   }
 }
@@ -68,4 +103,6 @@ export const _internal = {
   errors,
   mcp,
   DIA_ASK_SCHEMA,
+  DIA_STATUS_SCHEMA,
+  DIA_HISTORY_SCHEMA,
 }

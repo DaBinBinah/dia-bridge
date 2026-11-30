@@ -110,13 +110,26 @@ claude mcp add dia-bridge -- node /path/to/dia-bridge/bin/dia-bridge-mcp.mjs --s
 | Parameter | Type | Required | Description |
 | --- | --- | --- | --- |
 | `prompt` | `string` | Yes | Prompt sent to Dia's AI assistant. |
-| `timeoutMs` | `number` | No | Timeout in ms (default `50000`, range `1000`–`300000`). |
+| `timeoutMs` | `number` | No | Timeout in ms (default `50000` in Magpie / `120000` standalone, range `1000`–`300000`). |
 
 Returns: `string` (the assistant's full reply text).
+
+### `dia_status` (read-only)
+
+No parameters. Returns JSON diagnostics: platform, Dia process/permission status, mutex `busy`/`queueLength`, and whether `AgentServer/contexts` exists on disk.
+
+### `dia_get_chat_history` (read-only)
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `limit` | `number` | No | Number of recent replies to read from local `feedback.jsonl` (default `5`, max `50`). |
+
+Returns: JSON list of recent `{ contextId, updatedAt, answer }` entries without invoking UI automation.
 
 ### Environment Variables
 
 - `DIA_CONTEXTS_DIR`: Override the default Dia `AgentServer/contexts` directory (useful for non-default Dia profiles or custom Windows install locations).
+- `DIA_LOG_LEVEL`: Structured diagnostic log level written to `stderr` (`debug` | `info` | `warn` | `error` | `silent`, default `warn`).
 
 ## Known Limitations
 

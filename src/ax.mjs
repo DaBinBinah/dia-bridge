@@ -159,19 +159,30 @@ function isWritableTextArea(el) {
   }
 }
 
-function findWritableTextArea(win) {
+function inspectWindowTextAreas(win) {
   var queue = [{ el: win, depth: 0 }];
   var visited = 0;
   var maxNodes = 1500;
   var maxDepth = 18;
+  var writable = null;
+  var readOnlyBubbles = 0;
 
   while (queue.length > 0 && visited < maxNodes) {
     var item = queue.shift();
     visited += 1;
     var el = item.el;
-    if (isWritableTextArea(el)) {
-      return el;
-    }
+    try {
+      if (el.role() === "AXTextArea") {
+        if (!writable && isWritableTextArea(el)) {
+          writable = el;
+        } else {
+          var val = unwrapStr(el.value ? el.value() : "");
+          if (val.trim().length > 0) {
+            readOnlyBubbles += 1;
+          }
+        }
+      }
+    } catch (e) {}
     if (item.depth >= maxDepth) continue;
     var children = [];
     try {
@@ -183,7 +194,7 @@ function findWritableTextArea(win) {
       queue.push({ el: children[i], depth: item.depth + 1 });
     }
   }
-  return null;
+  return { textArea: writable, bubbles: readOnlyBubbles };
 }
 
 function findSendButton(textArea, win) {
@@ -235,14 +246,37 @@ function findSendButton(textArea, win) {
   return null;
 }
 
-function postReturnKeyToPid(pid) {
+function postKeyCodeToPid(pid, keyCode) {
   try {
-    var keyDown = $.CGEventCreateKeyboardEvent($(), 36, true);
-    var keyUp = $.CGEventCreateKeyboardEvent($(), 36, false);
+    var keyDown = $.CGEventCreateKeyboardEvent($(), keyCode, true);
+    var keyUp = $.CGEventCreateKeyboardEvent($(), keyCode, false);
     if (!keyDown || !keyUp) return false;
     $.CGEventPostToPid(pid, keyDown);
     delay(0.05);
     $.CGEventPostToPid(pid, keyUp);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function postReturnKeyToPid(pid) {
+  return postKeyCodeToPid(pid, 36);
+}
+
+function focusTextArea(textArea) {
+  try {
+    textArea.focused = true;
+    delay(0.08);
+    if (textArea.focused && textArea.focused() === true) {
+      return true;
+    }
+  } catch (e) {}
+  try {
+    textArea.actions.byName("AXPress").perform();
+    delay(0.12);
+    textArea.focused = true;
+    delay(0.05);
     return true;
   } catch (e) {
     return false;
@@ -280,6 +314,12 @@ function run() {
     return JSON.stringify({ ok: false, error: "DIA_NOT_RUNNING" });
   }
   var proc = procs[0];
+  // Enable AXManualAccessibility for Chromium-based Dia so lazy AX trees materialize.
+  try {
+    proc.attributes.byName("AXManualAccessibility").value = true;
+    delay(0.15);
+  } catch (e) {}
+
   var windows = [];
   try {
     windows = proc.windows();
@@ -292,9 +332,12 @@ function run() {
 
   var textArea = null;
   var targetWindow = null;
+  var bubbles = 0;
   for (var w = 0; w < windows.length; w++) {
-    textArea = findWritableTextArea(windows[w]);
-    if (textArea) {
+    var inspected = inspectWindowTextAreas(windows[w]);
+    if (inspected.textArea) {
+      textArea = inspected.textArea;
+      bubbles = inspected.bubbles;
       targetWindow = windows[w];
       break;
     }
@@ -311,14 +354,12 @@ function run() {
   var readback = "";
   try { readback = unwrapStr(textArea.value()); } catch (e) {}
   if (readback !== promptText) {
-    try { textArea.focused = true; } catch (e) {}
-    delay(0.05);
+    focusTextArea(textArea);
     valAttr.value = promptText;
     delay(0.05);
   }
 
-  try { textArea.focused = true; } catch (e) {}
-  delay(0.05);
+  focusTextArea(textArea);
 
   var submitMethod = "cg_return";
   var sendBtn = findSendButton(textArea, targetWindow);
@@ -327,9 +368,22 @@ function run() {
       sendBtn.actions.byName("AXPress").perform();
       submitMethod = "ax_send_button";
     } catch (e) {
-      postReturnKeyToPid(pid);
-      submitMethod = "cg_return";
+      if (bubbles < 2) {
+        postKeyCodeToPid(pid, 125); // Down -> select Chat row in unified bar
+        delay(0.2);
+        postReturnKeyToPid(pid);
+        submitMethod = "cg_down_return";
+      } else {
+        postReturnKeyToPid(pid);
+        submitMethod = "cg_return";
+      }
     }
+  } else if (bubbles < 2) {
+    // Fresh unified bar: Down selects the Chat row, then Return submits to chat.
+    postKeyCodeToPid(pid, 125);
+    delay(0.2);
+    postReturnKeyToPid(pid);
+    submitMethod = "cg_down_return";
   } else {
     postReturnKeyToPid(pid);
   }
@@ -345,7 +399,7 @@ function run() {
     } else if (sendBtn) {
       try {
         sendBtn.actions.byName("AXPress").perform();
-        submitMethod = "cg_return+ax_send_button";
+        submitMethod = submitMethod + "+ax_send_button";
       } catch (e) {}
     }
   }
@@ -353,6 +407,7 @@ function run() {
   return JSON.stringify({
     ok: true,
     method: submitMethod,
+    bubbles: bubbles,
     pid: pid,
     length: promptText.length,
   });

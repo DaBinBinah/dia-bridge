@@ -1,3 +1,4 @@
+import fs from "node:fs/promises"
 import { checkDiaEnvironment, DIA_BUNDLE_ID, submitPromptViaAX } from "./ax.mjs"
 import {
   DiaAbortedError,
@@ -5,8 +6,14 @@ import {
   DiaTimeoutError,
   DiaValidationError,
 } from "./errors.mjs"
+import { createLogger } from "./logger.mjs"
 import { DiaMutex } from "./mutex.mjs"
-import { captureSnapshot, getDefaultContextsDir, pollForNewAnswer } from "./store.mjs"
+import {
+  captureSnapshot,
+  getDefaultContextsDir,
+  pollForNewAnswer,
+  readRecentChatHistory,
+} from "./store.mjs"
 import {
   checkDiaEnvironmentWindows,
   DIA_PROCESS_NAME,
@@ -71,10 +78,12 @@ export function createDiaBridge(config = {}) {
     captureSnapshot: config.deps?.captureSnapshot ?? captureSnapshot,
     submitPrompt: config.deps?.submitPrompt ?? backend.submitPrompt,
     pollForNewAnswer: config.deps?.pollForNewAnswer ?? pollForNewAnswer,
+    readRecentChatHistory: config.deps?.readRecentChatHistory ?? readRecentChatHistory,
     getContextsDir:
       config.deps?.getContextsDir ??
       (() => config.contextsDir ?? getDefaultContextsDir({ platform })),
   }
+  const log = createLogger("dia-bridge")
 
   async function ask(prompt, options = {}) {
     if (typeof prompt !== "string" || prompt.trim().length === 0) {
@@ -100,6 +109,7 @@ export function createDiaBridge(config = {}) {
       return rem
     }
 
+    log.debug("acquiring mutex", { platform, timeoutMs })
     const release = await mutex.acquire({ signal, deadlineMs })
     try {
       await deps.checkEnv({
@@ -112,13 +122,15 @@ export function createDiaBridge(config = {}) {
 
       const contextsDir = deps.getContextsDir()
       const snapshot = await deps.captureSnapshot(contextsDir)
+      log.debug("captured snapshot", { contexts: snapshot.contexts.size })
 
-      await deps.submitPrompt(prompt, {
+      const submitRes = await deps.submitPrompt(prompt, {
         signal,
         timeoutMs: Math.min(15000, remainingMs(backend.submitStage)),
         bundleId,
         processName,
       })
+      log.debug("submitted prompt", { method: submitRes?.method, length: prompt.length })
 
       const result = await deps.pollForNewAnswer(contextsDir, snapshot, {
         signal,
@@ -129,14 +141,69 @@ export function createDiaBridge(config = {}) {
         workFallbackSettleMs,
       })
 
+      log.debug("received answer", { contextId: result.contextId, source: result.source })
       return result.answer
     } finally {
       await release()
     }
   }
 
+  async function getStatus({ signal, timeoutMs = 10000 } = {}) {
+    const contextsDir = deps.getContextsDir()
+    let contextsDirExists = false
+    try {
+      const stat = await fs.stat(contextsDir)
+      contextsDirExists = stat.isDirectory()
+    } catch {
+      contextsDirExists = false
+    }
+
+    let envOk = false
+    let envDetail = null
+    let envError = null
+    try {
+      envDetail = await deps.checkEnv({
+        signal,
+        timeoutMs,
+        bundleId,
+        processName,
+        platform,
+      })
+      envOk = true
+    } catch (err) {
+      envError = {
+        code: err?.code || "ENV_CHECK_FAILED",
+        message: err instanceof Error ? err.message : String(err),
+      }
+    }
+
+    return {
+      ok: envOk,
+      platform,
+      supported: platform === "darwin" || platform === "win32",
+      busy: mutex.isLocked,
+      queueLength: mutex.queueLength,
+      contextsDir,
+      contextsDirExists,
+      environment: envDetail,
+      error: envError,
+    }
+  }
+
+  async function getHistory({ limit = 5 } = {}) {
+    const contextsDir = deps.getContextsDir()
+    const items = await deps.readRecentChatHistory(contextsDir, { limit })
+    return {
+      contextsDir,
+      count: items.length,
+      items,
+    }
+  }
+
   return {
     ask,
+    getStatus,
+    getHistory,
     mutex,
   }
 }

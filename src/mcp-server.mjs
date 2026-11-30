@@ -28,7 +28,60 @@ export const MCP_TOOL_DEFINITION = {
     required: ["prompt"],
     additionalProperties: false,
   },
+  annotations: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: true,
+  },
 }
+
+export const MCP_STATUS_TOOL_DEFINITION = {
+  name: "dia_status",
+  description:
+    "Read-only diagnostic check for Dia browser running state, macOS Accessibility / Windows UIA readiness, mutex busy state, and AgentServer contexts directory.",
+  inputSchema: {
+    type: "object",
+    properties: {},
+    additionalProperties: false,
+  },
+  annotations: {
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+}
+
+export const MCP_HISTORY_TOOL_DEFINITION = {
+  name: "dia_get_chat_history",
+  description:
+    "Read recent Dia AI assistant replies directly from local AgentServer/contexts/*/logs/feedback.jsonl on disk (read-only, instant, no UI automation).",
+  inputSchema: {
+    type: "object",
+    properties: {
+      limit: {
+        type: "number",
+        description: "Maximum number of recent Dia answers to return (default 5, max 50).",
+        minimum: 1,
+        maximum: 50,
+      },
+    },
+    additionalProperties: false,
+  },
+  annotations: {
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+}
+
+export const MCP_TOOLS = [
+  MCP_TOOL_DEFINITION,
+  MCP_STATUS_TOOL_DEFINITION,
+  MCP_HISTORY_TOOL_DEFINITION,
+]
 
 function jsonRpcResult(id, result) {
   return { jsonrpc: "2.0", id, result }
@@ -68,7 +121,7 @@ export function createMcpDispatcher(options = {}) {
 
   const serverInfo = {
     name: options.name ?? "dia-bridge",
-    version: options.version ?? "0.1.2",
+    version: options.version ?? "0.2.0",
   }
 
   const inflight = new Map()
@@ -113,7 +166,7 @@ export function createMcpDispatcher(options = {}) {
 
     if (msg.method === "tools/list") {
       return jsonRpcResult(msg.id, {
-        tools: [MCP_TOOL_DEFINITION],
+        tools: MCP_TOOLS,
       })
     }
 
@@ -121,7 +174,7 @@ export function createMcpDispatcher(options = {}) {
       const name = msg.params?.name
       const args = msg.params?.arguments ?? {}
 
-      if (name !== "dia_ask") {
+      if (name !== "dia_ask" && name !== "dia_status" && name !== "dia_get_chat_history") {
         return jsonRpcError(msg.id, -32602, `Unknown tool: ${String(name)}`)
       }
 
@@ -140,12 +193,21 @@ export function createMcpDispatcher(options = {}) {
       }
 
       try {
-        const answer = await bridge.ask(args?.prompt, {
-          timeoutMs: args?.timeoutMs,
-          signal: controller.signal,
-        })
+        let text
+        if (name === "dia_ask") {
+          text = await bridge.ask(args?.prompt, {
+            timeoutMs: args?.timeoutMs,
+            signal: controller.signal,
+          })
+        } else if (name === "dia_status") {
+          const status = await bridge.getStatus({ signal: controller.signal })
+          text = JSON.stringify(status, null, 2)
+        } else {
+          const history = await bridge.getHistory({ limit: args?.limit })
+          text = JSON.stringify(history, null, 2)
+        }
         return jsonRpcResult(msg.id, {
-          content: [{ type: "text", text: answer }],
+          content: [{ type: "text", text }],
           isError: false,
         })
       } catch (err) {

@@ -430,3 +430,58 @@ export async function pollForNewAnswer(
     await sleep(Math.min(pollIntervalMs, remaining), signal)
   }
 }
+
+/**
+ * Reads the most recent assistant answers persisted under AgentServer/contexts/<uuid>/logs/feedback.jsonl.
+ * Strictly read-only; never reads credentials or tokens.
+ */
+export async function readRecentChatHistory(contextsDir, { limit = 5 } = {}) {
+  const safeLimit = Math.max(1, Math.min(50, Math.floor(Number(limit) || 5)))
+  let dirEntries
+  try {
+    dirEntries = await fs.readdir(contextsDir, { withFileTypes: true })
+  } catch (err) {
+    if (err?.code === "ENOENT") return []
+    throw err
+  }
+
+  const candidates = []
+  for (const entry of dirEntries) {
+    if (!entry.isDirectory()) continue
+    const contextId = entry.name
+    const feedbackPath = path.join(contextsDir, contextId, "logs", "feedback.jsonl")
+    try {
+      const stat = await fs.stat(feedbackPath)
+      if (stat.size > 0) {
+        candidates.push({ contextId, feedbackPath, mtimeMs: stat.mtimeMs })
+      }
+    } catch {
+      // skip contexts without feedback.jsonl
+    }
+  }
+
+  candidates.sort((a, b) => b.mtimeMs - a.mtimeMs)
+
+  const results = []
+  for (const item of candidates) {
+    if (results.length >= safeLimit) break
+    try {
+      const raw = await fs.readFile(item.feedbackPath, "utf8")
+      const records = parseJsonlDelta(raw)
+      for (let i = records.length - 1; i >= 0 && results.length < safeLimit; i--) {
+        const answer = extractAnswerFromFeedbackEntry(records[i])
+        if (answer) {
+          results.push({
+            contextId: item.contextId,
+            updatedAt: new Date(item.mtimeMs).toISOString(),
+            answer,
+          })
+        }
+      }
+    } catch {
+      // skip unreadable files
+    }
+  }
+
+  return results
+}
