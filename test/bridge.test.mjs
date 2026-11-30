@@ -354,3 +354,63 @@ test("Timeout and AbortSignal release mutex cleanly", async () => {
     await fs.rm(dir, { recursive: true, force: true })
   }
 })
+
+test("Retrying identical prompt after timeout resumes polling without duplicate submit", async () => {
+  const dir = await makeTempDir()
+  const lockFile = path.join(dir, "dedup.lock")
+  try {
+    let submitCount = 0
+    const bridge = createDiaBridge({
+      contextsDir: dir,
+      lockFilePath: lockFile,
+      pollIntervalMs: 20,
+      settleMs: 30,
+      dedupWindowMs: 30000,
+      deps: {
+        checkEnv: async () => ({ running: true, trusted: true }),
+        submitPrompt: async () => {
+          submitCount += 1
+          return { ok: true, method: "cg_return" }
+        },
+      },
+    })
+
+    // First call submits and times out before Dia writes the answer
+    await assert.rejects(
+      () => bridge.ask("draw a pelican on a bike", { timeoutMs: 1000 }),
+      (err) => err instanceof errors.DiaTimeoutError && err.code === "TIMEOUT",
+    )
+    assert.equal(submitCount, 1)
+
+    // Dia finishes writing the answer shortly after
+    setTimeout(async () => {
+      const ctxDir = path.join(dir, "ctx-pelican", "logs")
+      await fs.mkdir(ctxDir, { recursive: true })
+      await fs.writeFile(
+        path.join(ctxDir, "feedback.jsonl"),
+        JSON.stringify({ response: "<svg>pelican</svg>" }) + "\n",
+        "utf8",
+      )
+    }, 60)
+
+    // Second call with the same prompt must NOT call submitPrompt again
+    const answer = await bridge.ask("  draw a pelican on a bike  ", { timeoutMs: 3000 })
+    assert.equal(answer, "<svg>pelican</svg>")
+    assert.equal(submitCount, 1, "Retry of identical prompt after timeout must not re-submit")
+
+    // Once completed, a subsequent intentional repeat submits normally
+    setTimeout(async () => {
+      const ctxDir = path.join(dir, "ctx-pelican", "logs")
+      await fs.appendFile(
+        path.join(ctxDir, "feedback.jsonl"),
+        JSON.stringify({ response: "<svg>pelican-v2</svg>" }) + "\n",
+        "utf8",
+      )
+    }, 60)
+    const answer2 = await bridge.ask("draw a pelican on a bike", { timeoutMs: 3000 })
+    assert.equal(answer2, "<svg>pelican-v2</svg>")
+    assert.equal(submitCount, 2)
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true })
+  }
+})

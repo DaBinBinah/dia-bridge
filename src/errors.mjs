@@ -57,7 +57,7 @@ export class DiaTimeoutError extends DiaBridgeError {
   constructor(timeoutMs, stage = "waiting for Dia response") {
     super(
       "TIMEOUT",
-      `dia_ask timed out after ${timeoutMs}ms while ${stage}. Note: Dia responses typically take 15-50s and Magpie enforces a 55s tool call limit.`,
+      `dia_ask timed out after ${timeoutMs}ms while ${stage}. Dia may still be generating the reply — do not spam duplicate retries (use dia_get_chat_history after a short wait; retrying the exact same prompt within 3 minutes resumes waiting without re-submitting).`,
     )
     this.timeoutMs = timeoutMs
     this.stage = stage

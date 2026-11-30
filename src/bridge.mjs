@@ -23,6 +23,7 @@ import {
 export const DEFAULT_TIMEOUT_MS = 50000
 export const MIN_TIMEOUT_MS = 1000
 export const MAX_TIMEOUT_MS = 300000
+export const DEFAULT_DEDUP_WINDOW_MS = 180000
 
 export function normalizeTimeoutMs(value, fallback = DEFAULT_TIMEOUT_MS) {
   if (value === undefined || value === null) return fallback
@@ -72,6 +73,10 @@ export function createDiaBridge(config = {}) {
   const pollIntervalMs = config.pollIntervalMs ?? 350
   const settleMs = config.settleMs ?? 400
   const workFallbackSettleMs = config.workFallbackSettleMs ?? 2000
+  const dedupWindowMs =
+    typeof config.dedupWindowMs === "number" && config.dedupWindowMs >= 0
+      ? config.dedupWindowMs
+      : DEFAULT_DEDUP_WINDOW_MS
 
   const deps = {
     checkEnv: config.deps?.checkEnv ?? backend.checkEnv,
@@ -84,6 +89,7 @@ export function createDiaBridge(config = {}) {
       (() => config.contextsDir ?? getDefaultContextsDir({ platform })),
   }
   const log = createLogger("dia-bridge")
+  let pendingSubmission = null
 
   async function ask(prompt, options = {}) {
     if (typeof prompt !== "string" || prompt.trim().length === 0) {
@@ -120,17 +126,39 @@ export function createDiaBridge(config = {}) {
         platform,
       })
 
+      const promptKey = prompt.trim()
       const contextsDir = deps.getContextsDir()
-      const snapshot = await deps.captureSnapshot(contextsDir)
-      log.debug("captured snapshot", { contexts: snapshot.contexts.size })
+      const canReusePending =
+        dedupWindowMs > 0 &&
+        pendingSubmission !== null &&
+        pendingSubmission.promptKey === promptKey &&
+        pendingSubmission.contextsDir === contextsDir &&
+        Date.now() - pendingSubmission.submittedAt < dedupWindowMs
 
-      const submitRes = await deps.submitPrompt(prompt, {
-        signal,
-        timeoutMs: Math.min(25000, remainingMs(backend.submitStage)),
-        bundleId,
-        processName,
-      })
-      log.debug("submitted prompt", { method: submitRes?.method, length: prompt.length })
+      let snapshot
+      if (canReusePending) {
+        snapshot = pendingSubmission.snapshot
+        log.debug("reusing pending submission after prior timeout/abort; skipping duplicate submit", {
+          length: prompt.length,
+        })
+      } else {
+        snapshot = await deps.captureSnapshot(contextsDir)
+        log.debug("captured snapshot", { contexts: snapshot.contexts.size })
+
+        const submitRes = await deps.submitPrompt(prompt, {
+          signal,
+          timeoutMs: Math.min(25000, remainingMs(backend.submitStage)),
+          bundleId,
+          processName,
+        })
+        pendingSubmission = {
+          promptKey,
+          snapshot,
+          contextsDir,
+          submittedAt: Date.now(),
+        }
+        log.debug("submitted prompt", { method: submitRes?.method, length: prompt.length })
+      }
 
       const result = await deps.pollForNewAnswer(contextsDir, snapshot, {
         signal,
@@ -141,6 +169,7 @@ export function createDiaBridge(config = {}) {
         workFallbackSettleMs,
       })
 
+      pendingSubmission = null
       log.debug("received answer", { contextId: result.contextId, source: result.source })
       return result.answer
     } finally {
