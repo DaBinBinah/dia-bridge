@@ -4,7 +4,7 @@ import os from "node:os"
 import path from "node:path"
 import test from "node:test"
 import { createDiaBridge } from "../src/bridge.mjs"
-import { captureSnapshot } from "../src/store.mjs"
+import { captureSnapshot, pollForNewAnswer } from "../src/store.mjs"
 import { collectArtifacts } from "../src/artifacts.mjs"
 import { createMcpDispatcher } from "../src/mcp-server.mjs"
 
@@ -53,6 +53,25 @@ test("JSON-looking reply text cannot supply delivery metadata", async () => {
   } })
   assert.deepEqual(await bridge.ask("ask", { deliverArtifacts: true }), { answer, files: [] })
   assert.equal(await bridge.ask("ask"), answer)
+})
+
+test("an art-only receipt waits for a named file to land, without an empty success", async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "dia-late-art-"))
+  t.after(() => fs.rm(dir, { recursive: true, force: true }))
+  const folder = path.join(dir, "c", "work", "artifacts")
+  const file = path.join(folder, "late.png")
+  const logs = path.join(dir, "c", "logs")
+  await fs.mkdir(folder, { recursive: true })
+  await fs.mkdir(logs)
+  const snapshot = await captureSnapshot(dir)
+  await fs.writeFile(path.join(logs, "feedback.jsonl"), JSON.stringify({ query: "draw",
+    turns: [{ tools: [{ tool: "Write", input: { file_path: file } }] }] }) + "\n")
+  const poll = () => pollForNewAnswer(dir, snapshot, {
+    artifactPrompt: "draw", timeoutMs: 120, pollIntervalMs: 5, settleMs: 5,
+  })
+  await assert.rejects(poll, { code: "TIMEOUT" })
+  await fs.writeFile(file, "image")
+  assert.deepEqual((await poll()).files, [{ path: file, preview: file }])
 })
 
 test("delivery excludes historical, symlinked, outside-root and unsupported files", async t => {

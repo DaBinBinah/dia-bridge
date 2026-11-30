@@ -408,11 +408,13 @@ export async function pollForNewAnswer(
           const files = latestFeedback.paths.length
             ? await collectArtifacts(contextsDir, latestFeedback.contextId, latestFeedback.paths, snapshot)
             : []
-          return {
-            answer: latestFeedback.answer,
-            ...(files.length ? { files } : {}),
-            contextId: latestFeedback.contextId,
-            source: latestFeedback.source,
+          if (latestFeedback.answer || files.length) {
+            return {
+              answer: latestFeedback.answer,
+              ...(files.length ? { files } : {}),
+              contextId: latestFeedback.contextId,
+              source: latestFeedback.source,
+            }
           }
         }
       } else {
