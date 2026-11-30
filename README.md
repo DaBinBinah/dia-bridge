@@ -131,21 +131,6 @@ Returns: JSON list of recent `{ contextId, updatedAt, answer }` entries without 
 - `DIA_CONTEXTS_DIR`: Override the default Dia `AgentServer/contexts` directory (useful for non-default Dia profiles or custom Windows install locations).
 - `DIA_LOG_LEVEL`: Structured diagnostic log level written to `stderr` (`debug` | `info` | `warn` | `error` | `silent`, default `warn`).
 
-## Known Limitations
-
-- **Windows verification status**: Windows UI Automation (`ValuePattern.SetValue` with Chinese/Unicode/JSON, readback verification, focus, and button `InvokePattern` / Enter submission) and contexts directory discovery have been verified end-to-end on Windows against live desktop UI controls, but **real Dia on Windows with a logged-in account has not yet been tested directly**. If your Windows Dia installation stores `AgentServer/contexts` at a different path, set `DIA_CONTEXTS_DIR`.
-- **Latency & Magpie 55s cap**: Simple Dia replies take ~16s+; complex prompts can exceed Magpie's 55-second tool timeout (`ctx.abort`). `dia_ask` aborts cleanly when `ctx.abort` fires.
-- **No concurrency**: Requests are strictly serialized via mutex; Dia can only run one chat turn at a time.
-- **Dia must remain open**: Requires an active desktop session with Dia running and an open window.
-- **No streaming / system prompt / native tool protocol**: Returns the full reply after it lands on disk.
-- **No credential access**: This plugin never reads Dia Keychain/DPAPI items, Firebase tokens, refresh tokens, or device signatures.
-
-## Development & Tests
-
-```bash
-npm test
-```
-
 ## License
 
 MIT
