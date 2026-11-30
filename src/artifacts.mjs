@@ -36,7 +36,7 @@ export function artifactPaths(record, workDir) {
       }
     }
   }
-  return [...(uploaded.size ? uploaded : written)]
+  return [...new Set([...uploaded, ...written])]
 }
 
 export async function collectArtifacts(contextsDir, contextId, paths, snapshot) {

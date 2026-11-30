@@ -5,7 +5,7 @@ import path from "node:path"
 import test from "node:test"
 import { createDiaBridge } from "../src/bridge.mjs"
 import { captureSnapshot, pollForNewAnswer } from "../src/store.mjs"
-import { collectArtifacts } from "../src/artifacts.mjs"
+import { artifactPaths, collectArtifacts } from "../src/artifacts.mjs"
 import { createMcpDispatcher } from "../src/mcp-server.mjs"
 
 test("local MCP delivers only artifacts named by this turn; waitOnly never resubmits", async t => {
@@ -93,4 +93,16 @@ test("delivery excludes historical, symlinked, outside-root and unsupported file
     paths.push(link)
   }
   assert.deepEqual(await collectArtifacts(dir, "c", paths, snapshot), [{ path: fresh, preview: fresh }])
+})
+
+test("uploading one artifact does not suppress a second one from Write", () => {
+  const work = path.resolve("context", "work")
+  const first = path.join(work, "artifacts", "drawing", "index.html")
+  const second = path.join(work, "artifacts", "poster.pdf")
+  const record = { turns: [{ tools: [
+    { tool: "Write", input: { file_path: first } },
+    { tool: "Write", input: { file_path: second } },
+    { tool: "upload_artifact", input: { site_root: path.dirname(first), relative_path: "" } },
+  ] }] }
+  assert.deepEqual(artifactPaths(record, work), [first, second])
 })
