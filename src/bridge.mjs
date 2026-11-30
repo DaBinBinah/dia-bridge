@@ -177,7 +177,10 @@ export function createDiaBridge(config = {}) {
 
       for (const file of result.files ?? []) {
         if (!file.preview) {
-          try { file.preview = await htmlPreview(file.path, { signal, deadlineMs }) } catch {}
+          try {
+            const preview = await htmlPreview(file.path, { signal, deadlineMs })
+            if (preview) file.preview = preview
+          } catch {}
           if (signal?.aborted) throw new DiaAbortedError(signal.reason)
         }
       }
