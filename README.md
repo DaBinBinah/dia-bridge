@@ -33,6 +33,16 @@ Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/DaBinBinah
 
 **在同一台电脑的 DSH 里收作品**：更新插件和上面的 `/dia` 技能后，直接输入 `/dia 画一只骑车的鹈鹕`。技能会把本轮生成的 HTML、图片或 PDF 交给 DSH 的 `present` 工具；图片直接内嵌，HTML 保留可打开的原件。对于带内嵌 SVG 的 HTML 插画，若本机有 Chrome 或 Edge，还会生成静态 PNG 预览。没有浏览器、不支持快照或渲染超时，仍会附原件，不自动执行页面脚本。预览缓存在 `~/.cache/dia-bridge/previews`，可以删除。源文件要保留；客户端权限须允许打开本机文件。远程 MCP 没有共享文件系统时不支持此本地交付模式。
 
+**本机 DSH 确定性交付（Cordis profile）**：将本地 Dia 的 MCP 注册项**替换**为下面的插件项，不要同时保留两个提交入口。`name` 使用当前安装的绝对路径（Windows 可用 `C:/...`）。重载 profile 后 `/dia` 只需调用一次 `dia_ask_and_present`：它使用与 MCP 相同的本地桥接器，超时只续等，并在返回前通过当前会话的工具执行器调用原生 `present`。它不扫描目录，不解析回答里的路径，也不会绕过宿主权限。缺少 `present` 时会在提交前报错。
+
+```yaml
+- insert:
+    - id: dia-local-delivery
+      name: "/absolute/path/to/dia-bridge/src/dsh-delivery.mjs"
+```
+
+桌面标准 preset 已注册 `present`；默认 headless 没有。仅在缺少该工具的 headless profile 中，在同一 `insert` 下增添 `id: dia-native-present`、`name: '@deepseek-ai/dsh-tool-present'`。其他 MCP 客户端和远程使用者不加载此本机适配器。
+
 A Magpie (`kind: "tools"`) / OpenCode plugin that exposes the locally running **Dia** browser AI assistant (macOS `company.thebrowser.dia` / Windows `Dia`) to Claude Code, Codex, OpenCode, and other MCP-capable agents via a single `dia_ask(prompt)` tool.
 
 > **Terms of Service & Account Risk Warning / 风险提示**
