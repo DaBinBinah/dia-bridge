@@ -17,10 +17,10 @@
 
 ```bash
 # DeepSeek Harness (DSH)
-mkdir -p ~/.dsh/skills/dia && curl -fsSL https://raw.githubusercontent.com/DaBinBinah/dia-bridge/main/skills/dia/SKILL.md -o ~/.dsh/skills/dia/SKILL.md
+mkdir -p ~/.dsh/skills/dia && curl -fsSL https://raw.githubusercontent.com/DaBinBinah/dia-bridge/v0.2.9/skills/dia/SKILL.md -o ~/.dsh/skills/dia/SKILL.md
 
 # Claude Code / Codex / OpenCode（如使用 ~/.claude/skills 或 ~/.agents/skills）
-mkdir -p ~/.claude/skills/dia && curl -fsSL https://raw.githubusercontent.com/DaBinBinah/dia-bridge/main/skills/dia/SKILL.md -o ~/.claude/skills/dia/SKILL.md
+mkdir -p ~/.claude/skills/dia && curl -fsSL https://raw.githubusercontent.com/DaBinBinah/dia-bridge/v0.2.9/skills/dia/SKILL.md -o ~/.claude/skills/dia/SKILL.md
 ```
 
 Windows PowerShell（DSH）：
@@ -28,7 +28,7 @@ Windows PowerShell（DSH）：
 ```powershell
 $skill = Join-Path $HOME '.dsh\skills\dia'
 New-Item -ItemType Directory -Force -Path $skill | Out-Null
-Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/DaBinBinah/dia-bridge/v0.2.8/skills/dia/SKILL.md' -OutFile (Join-Path $skill 'SKILL.md')
+Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/DaBinBinah/dia-bridge/v0.2.9/skills/dia/SKILL.md' -OutFile (Join-Path $skill 'SKILL.md')
 ```
 
 **在同一台电脑的 DSH 里收作品**：更新插件和上面的 `/dia` 技能后，直接输入 `/dia 画一只骑车的鹈鹕`。技能会把本轮生成的 HTML、图片或 PDF 交给 DSH 的 `present` 工具；图片直接内嵌，HTML 保留可打开的原件。对于带内嵌 SVG 的 HTML 插画，若本机有 Chrome 或 Edge，还会生成静态 PNG 预览。没有浏览器、不支持快照或渲染超时，仍会附原件，不自动执行页面脚本。预览缓存在 `~/.cache/dia-bridge/previews`，可以删除。源文件要保留；客户端权限须允许打开本机文件。远程 MCP 没有共享文件系统时不支持此本地交付模式。
@@ -147,7 +147,7 @@ claude mcp add dia-bridge -- node /path/to/dia-bridge/bin/dia-bridge-mcp.mjs --s
 **Windows 上直接接 DSH，无需克隆仓库**：用普通用户打开 PowerShell，安装包并取得两个实际路径：
 
 ```powershell
-npm.cmd install --global dia-bridge@0.2.8
+npm.cmd install --global dia-bridge@0.2.9
 $node = (Get-Command node.exe).Source
 $entry = Join-Path (npm.cmd root --global) 'dia-bridge\bin\dia-bridge-mcp.mjs'
 Get-Item $node, $entry | Select-Object -ExpandProperty FullName
