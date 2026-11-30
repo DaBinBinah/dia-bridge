@@ -1,7 +1,7 @@
 {
   "name": "dia-bridge",
   "version": "0.2.0",
-  "description": "Magpie tools plugin & standalone MCP server bridging Dia browser AI via macOS Accessibility (AX) and Windows UI Automation (UIA)",
+  "description": "把 Dia 浏览器内置 AI 变成 MCP 工具，给 Claude Code / Magpie 用（支持 macOS / Windows，Linux 可远程连）| Bridge Dia browser AI into MCP tools for Claude Code & Magpie",
   "type": "module",
   "main": "./index.mjs",
   "bin": {
