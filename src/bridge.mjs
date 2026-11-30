@@ -183,7 +183,9 @@ export function createDiaBridge(config = {}) {
       }
       pendingSubmission = null
       log.debug("received answer", { contextId: result.contextId, source: result.source })
-      return result.files?.length ? JSON.stringify({ answer: result.answer, files: result.files }) : result.answer
+      return options.deliverArtifacts
+        ? { answer: result.answer, files: result.files ?? [] }
+        : result.answer
     } finally {
       await release()
     }

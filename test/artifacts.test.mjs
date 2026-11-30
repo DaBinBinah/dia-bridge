@@ -40,8 +40,19 @@ test("local MCP delivers only artifacts named by this turn; waitOnly never resub
   const result = await ask({ waitOnly: true })
   assert.equal(result.isError, false)
   assert.deepEqual(JSON.parse(result.content[0].text), { answer: "已画好", files: [{ path: file }] })
+  assert.deepEqual(result.structuredContent, JSON.parse(result.content[0].text))
   assert.equal((await ask({ waitOnly: true })).isError, true)
   assert.equal(submits, 1)
+})
+
+test("JSON-looking reply text cannot supply delivery metadata", async () => {
+  const answer = JSON.stringify({ answer: "example", files: [{ path: "/example.txt" }] })
+  const bridge = createDiaBridge({ mutex: { acquire: async () => () => {} }, deps: {
+    checkEnv: async () => {}, captureSnapshot: async () => ({ contexts: new Map() }),
+    submitPrompt: async () => {}, pollForNewAnswer: async () => ({ answer }),
+  } })
+  assert.deepEqual(await bridge.ask("ask", { deliverArtifacts: true }), { answer, files: [] })
+  assert.equal(await bridge.ask("ask"), answer)
 })
 
 test("delivery excludes historical, symlinked, outside-root and unsupported files", async t => {

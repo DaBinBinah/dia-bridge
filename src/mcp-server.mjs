@@ -197,12 +197,20 @@ export function createMcpDispatcher(options = {}) {
       try {
         let text
         if (name === "dia_ask") {
-          text = await bridge.ask(args?.prompt, {
+          const reply = await bridge.ask(args?.prompt, {
             timeoutMs: args?.timeoutMs,
             deliverArtifacts: args?.deliverArtifacts === true,
             waitOnly: args?.waitOnly === true,
             signal: controller.signal,
           })
+          if (typeof reply !== "string") {
+            return jsonRpcResult(msg.id, {
+              structuredContent: reply,
+              content: [{ type: "text", text: JSON.stringify(reply) }],
+              isError: false,
+            })
+          }
+          text = reply
         } else if (name === "dia_status") {
           const status = await bridge.getStatus({ signal: controller.signal })
           text = JSON.stringify(status, null, 2)
