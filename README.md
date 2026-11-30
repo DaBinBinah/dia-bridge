@@ -134,6 +134,17 @@ Health check: `GET http://127.0.0.1:3847/health` returns `{ ok, service, version
 claude mcp add dia-bridge -- node /path/to/dia-bridge/bin/dia-bridge-mcp.mjs --stdio
 ```
 
+**Windows 上直接接 DSH，无需克隆仓库**：用普通用户打开 PowerShell，安装包并取得两个实际路径：
+
+```powershell
+npm.cmd install --global dia-bridge@0.2.8
+$node = (Get-Command node.exe).Source
+$entry = Join-Path (npm.cmd root --global) 'dia-bridge\bin\dia-bridge-mcp.mjs'
+Get-Item $node, $entry | Select-Object -ExpandProperty FullName
+```
+
+在 DSH 的 MCP 配置中选 `stdio`，命令填第一行路径；参数分两项填：第二行路径、`--stdio`（有空格的路径也是单独一项，不加外层引号）。如果已经通过 Magpie 接入同一组工具，不要再重复添加。安装上面的 `/dia` 技能，打开已登录的 Dia 聊天输入框，再重启 DSH。先用 `/dia status` 自检，然后在新会话发 `/dia 画一张海报`。
+
 ## Tool Reference
 
 ### `dia_ask`
