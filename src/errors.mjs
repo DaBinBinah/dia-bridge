@@ -57,7 +57,7 @@ export class DiaTimeoutError extends DiaBridgeError {
   constructor(timeoutMs, stage = "waiting for Dia response") {
     super(
       "TIMEOUT",
-      `dia_ask timed out after ${timeoutMs}ms while ${stage}. Dia may still be generating the reply — do not spam duplicate retries (use dia_get_chat_history after a short wait; retrying the exact same prompt within 3 minutes resumes waiting without re-submitting).`,
+      `dia_ask timed out after ${timeoutMs}ms while ${stage}. Dia may still be generating the reply. To check a pending submission, call dia_ask with the identical prompt and waitOnly: true; do not submit it again.`,
     )
     this.timeoutMs = timeoutMs
     this.stage = stage

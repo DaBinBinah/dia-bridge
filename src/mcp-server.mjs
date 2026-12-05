@@ -1,10 +1,13 @@
 import crypto from "node:crypto"
 import http from "node:http"
+import { createRequire } from "node:module"
 import readline from "node:readline"
+import { deliveryOptions } from "./artifacts.mjs"
 import { createDiaBridge, MAX_TIMEOUT_MS, MIN_TIMEOUT_MS } from "./bridge.mjs"
 
 export const MCP_PROTOCOL_VERSION = "2025-03-26"
 export const STANDALONE_DEFAULT_TIMEOUT_MS = 120000
+const { version } = createRequire(import.meta.url)("../package.json")
 
 export const MCP_TOOL_DEFINITION = {
   name: "dia_ask",
@@ -13,6 +16,7 @@ export const MCP_TOOL_DEFINITION = {
   inputSchema: {
     type: "object",
     properties: {
+      ...deliveryOptions,
       prompt: {
         type: "string",
         description: "The prompt to send to the Dia browser AI assistant.",
@@ -121,7 +125,7 @@ export function createMcpDispatcher(options = {}) {
 
   const serverInfo = {
     name: options.name ?? "dia-bridge",
-    version: options.version ?? "0.2.0",
+    version: options.version ?? version,
   }
 
   const inflight = new Map()
@@ -195,10 +199,20 @@ export function createMcpDispatcher(options = {}) {
       try {
         let text
         if (name === "dia_ask") {
-          text = await bridge.ask(args?.prompt, {
+          const reply = await bridge.ask(args?.prompt, {
             timeoutMs: args?.timeoutMs,
+            deliverArtifacts: args?.deliverArtifacts === true,
+            waitOnly: args?.waitOnly === true,
             signal: controller.signal,
           })
+          if (typeof reply !== "string") {
+            return jsonRpcResult(msg.id, {
+              structuredContent: reply,
+              content: [{ type: "text", text: JSON.stringify(reply) }],
+              isError: false,
+            })
+          }
+          text = reply
         } else if (name === "dia_status") {
           const status = await bridge.getStatus({ signal: controller.signal })
           text = JSON.stringify(status, null, 2)

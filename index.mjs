@@ -1,5 +1,6 @@
 import { createDiaBridge, DEFAULT_TIMEOUT_MS, MAX_TIMEOUT_MS, MIN_TIMEOUT_MS } from "./src/bridge.mjs"
 import * as ax from "./src/ax.mjs"
+import { deliveryOptions } from "./src/artifacts.mjs"
 import * as errors from "./src/errors.mjs"
 import * as mcp from "./src/mcp-server.mjs"
 import { DiaMutex } from "./src/mutex.mjs"
@@ -9,6 +10,7 @@ import * as winUia from "./src/win-uia.mjs"
 export const DIA_ASK_SCHEMA = {
   type: "object",
   properties: {
+    ...deliveryOptions,
     prompt: {
       type: "string",
       description: "The prompt to send to the locally running Dia browser AI assistant.",
@@ -70,6 +72,8 @@ export const DiaBridgePlugin = async (_input, options = {}) => {
           const timeoutMs = args?.timeoutMs
           return await bridge.ask(prompt, {
             timeoutMs,
+            deliverArtifacts: args?.deliverArtifacts === true,
+            waitOnly: args?.waitOnly === true,
             signal: ctx?.abort,
           })
         },

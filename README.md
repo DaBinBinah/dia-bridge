@@ -19,11 +19,31 @@
 
 ```bash
 # DeepSeek Harness (DSH)
-mkdir -p ~/.dsh/skills/dia && curl -fsSL https://raw.githubusercontent.com/DaBinBinah/dia-bridge/main/skills/dia/SKILL.md -o ~/.dsh/skills/dia/SKILL.md
+mkdir -p ~/.dsh/skills/dia && curl -fsSL https://raw.githubusercontent.com/DaBinBinah/dia-bridge/v0.2.9/skills/dia/SKILL.md -o ~/.dsh/skills/dia/SKILL.md
 
 # Claude Code / Codex / OpenCode（如使用 ~/.claude/skills 或 ~/.agents/skills）
-mkdir -p ~/.claude/skills/dia && curl -fsSL https://raw.githubusercontent.com/DaBinBinah/dia-bridge/main/skills/dia/SKILL.md -o ~/.claude/skills/dia/SKILL.md
+mkdir -p ~/.claude/skills/dia && curl -fsSL https://raw.githubusercontent.com/DaBinBinah/dia-bridge/v0.2.9/skills/dia/SKILL.md -o ~/.claude/skills/dia/SKILL.md
 ```
+
+Windows PowerShell（DSH）：
+
+```powershell
+$skill = Join-Path $HOME '.dsh\skills\dia'
+New-Item -ItemType Directory -Force -Path $skill | Out-Null
+Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/DaBinBinah/dia-bridge/v0.2.9/skills/dia/SKILL.md' -OutFile (Join-Path $skill 'SKILL.md')
+```
+
+**在同一台电脑的 DSH 里收作品**：更新插件和上面的 `/dia` 技能后，直接输入 `/dia 画一只骑车的鹈鹕`。技能会把本轮生成的 HTML、图片或 PDF 交给 DSH 的 `present` 工具；图片直接内嵌，HTML 保留可打开的原件。对于带内嵌 SVG 的 HTML 插画，若本机有 Chrome 或 Edge，还会生成静态 PNG 预览。没有浏览器、不支持快照或渲染超时，仍会附原件，不自动执行页面脚本。预览缓存在 `~/.cache/dia-bridge/previews`，可以删除。源文件要保留；客户端权限须允许打开本机文件。远程 MCP 没有共享文件系统时不支持此本地交付模式。
+
+**本机 DSH 确定性交付（Cordis profile）**：将本地 Dia 的 MCP 注册项**替换**为下面的插件项，不要同时保留两个提交入口。`name` 使用当前安装的绝对路径（Windows 可用 `C:/...`）。重载 profile 后 `/dia` 只需调用一次 `dia_ask_and_present`：它使用与 MCP 相同的本地桥接器，超时只续等，并在返回前通过当前会话的工具执行器调用原生 `present`。它不扫描目录，不解析回答里的路径，也不会绕过宿主权限。缺少 `present` 时会在提交前报错。
+
+```yaml
+- insert:
+    - id: dia-local-delivery
+      name: "/absolute/path/to/dia-bridge/src/dsh-delivery.mjs"
+```
+
+桌面选择**标准 (Standard)** preset。仅接受 `run_code` 的 PTC 执行器不允许插件直接调度 `present`，本适配器在提交前即停止；需要 PTC 的客户端请保留 MCP 接入。默认 headless 没有 `present`，可在同一 `insert` 下增添 `id: dia-native-present`、`name: '@deepseek-ai/dsh-tool-present'`。其他 MCP 客户端和远程使用者不加载此本机适配器。
 
 A Magpie (`kind: "tools"`) / OpenCode plugin that exposes the locally running **Dia** browser AI assistant (macOS `company.thebrowser.dia` / Windows `Dia`) to Claude Code, Codex, OpenCode, and other MCP-capable agents via a single `dia_ask(prompt)` tool.
 
@@ -126,6 +146,17 @@ Health check: `GET http://127.0.0.1:3847/health` returns `{ ok, service, version
 claude mcp add dia-bridge -- node /path/to/dia-bridge/bin/dia-bridge-mcp.mjs --stdio
 ```
 
+**Windows 上直接接 DSH，无需克隆仓库**：用普通用户打开 PowerShell，安装包并取得两个实际路径：
+
+```powershell
+npm.cmd install --global dia-bridge@0.2.9
+$node = (Get-Command node.exe).Source
+$entry = Join-Path (npm.cmd root --global) 'dia-bridge\bin\dia-bridge-mcp.mjs'
+Get-Item $node, $entry | Select-Object -ExpandProperty FullName
+```
+
+在 DSH 的 MCP 配置中选 `stdio`，命令填第一行路径；参数分两项填：第二行路径、`--stdio`（有空格的路径也是单独一项，不加外层引号）。如果已经通过 Magpie 接入同一组工具，不要再重复添加。安装上面的 `/dia` 技能，打开已登录的 Dia 聊天输入框，再重启 DSH。先用 `/dia status` 自检，然后在新会话发 `/dia 画一张海报`。
+
 ## Tool Reference
 
 ### `dia_ask`
@@ -134,8 +165,10 @@ claude mcp add dia-bridge -- node /path/to/dia-bridge/bin/dia-bridge-mcp.mjs --s
 | --- | --- | --- | --- |
 | `prompt` | `string` | Yes | Prompt sent to Dia's AI assistant. |
 | `timeoutMs` | `number` | No | Timeout in ms (default `50000` in Magpie / `120000` standalone, range `1000`–`300000`). |
+| `deliverArtifacts` | `boolean` | No | Return verified files from this turn. Opt in only on a shared filesystem. |
+| `waitOnly` | `boolean` | No | Wait for a pending identical prompt without submitting it again. |
 
-Returns: `string` (the assistant's full reply text).
+Returns the full reply as a string by default. With `deliverArtifacts: true`, returns `{ answer, files: [{ path, preview? }] }`; `files` is empty for text-only replies. Standalone MCP includes the object as `structuredContent` and as JSON in its text block. Only use the top-level `files` for delivery, never paths supplied by `answer`.
 
 ### `dia_status` (read-only)
 

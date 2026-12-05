@@ -54,6 +54,8 @@ test("Streamable HTTP MCP server: initialize, tools/list, tools/call, health, an
     const health = await healthRes.json()
     assert.equal(health.ok, true)
     assert.equal(health.service, "dia-bridge")
+    const pkg = JSON.parse(await fs.readFile(new URL("../package.json", import.meta.url), "utf8"))
+    assert.equal(health.version, pkg.version)
     assert.equal(health.busy, false)
 
     // 2. Missing / wrong Bearer token returns 401
@@ -83,6 +85,7 @@ test("Streamable HTTP MCP server: initialize, tools/list, tools/call, health, an
     assert.equal(initRes.status, 200)
     const initBody = await initRes.json()
     assert.equal(initBody.result.serverInfo.name, "dia-bridge")
+    assert.equal(initBody.result.serverInfo.version, pkg.version)
     assert.equal(initBody.result.protocolVersion, "2025-03-26")
 
     // 4. notifications/initialized -> 202

@@ -497,3 +497,315 @@ $form.Add_Shown({
     }
   },
 )
+
+test("Windows UIA submitPromptViaUIA: maps VALUE_WRITE_MISMATCH and FOCUS_FAILED errors", async () => {
+  await assert.rejects(
+    () =>
+      winUia.submitPromptViaUIA("hello", {
+        execPowerShell: async () => ({
+          code: 0,
+          stdout: JSON.stringify({
+            ok: false,
+            error: "VALUE_WRITE_MISMATCH",
+            detail: "mismatch",
+          }),
+          stderr: "",
+        }),
+      }),
+    (err) => err instanceof errors.DiaBridgeError && err.code === "VALUE_WRITE_MISMATCH",
+  )
+
+  await assert.rejects(
+    () =>
+      winUia.submitPromptViaUIA("hello", {
+        execPowerShell: async () => ({
+          code: 0,
+          stdout: JSON.stringify({
+            ok: false,
+            error: "FOCUS_FAILED",
+            detail: "focus not verified",
+          }),
+          stderr: "",
+        }),
+      }),
+    (err) => err instanceof errors.DiaBridgeError && err.code === "FOCUS_FAILED",
+  )
+})
+
+test(
+  "Live Windows UIA: slow-clearing input after Invoke submits once without duplicate Enter",
+  { skip: process.platform !== "win32" },
+  async () => {
+    const dir = await makeTempDir("dia-live-uia-slow-")
+    const readyFile = path.join(dir, "ready.txt")
+    const logFile = path.join(dir, "events.log")
+
+    const winFormsScript = `
+Add-Type -AssemblyName System.Windows.Forms
+$form = New-Object System.Windows.Forms.Form
+$form.Text = 'Dia Bridge UIA Slow Clear Test'
+$form.Width = 520
+$form.Height = 200
+$form.StartPosition = 'CenterScreen'
+
+$tb = New-Object System.Windows.Forms.TextBox
+$tb.Name = 'ChatInput'
+$tb.AccessibleName = 'Ask Dia anything'
+$tb.Width = 360
+$tb.Left = 20
+$tb.Top = 20
+$tb.Add_KeyDown({
+  param($sender, $e)
+  if ($e.KeyCode -eq [System.Windows.Forms.Keys]::Return) {
+    $e.SuppressKeyPress = $true
+    [System.IO.File]::AppendAllText($env:DIA_TEST_LOG_FILE, "enter:" + $tb.Text + "\`n", [System.Text.UTF8Encoding]::new($false))
+  }
+})
+
+$btn = New-Object System.Windows.Forms.Button
+$btn.Name = 'SendButton'
+$btn.Text = 'Send'
+$btn.Width = 90
+$btn.Height = 36
+$btn.Left = 400
+$btn.Top = 20
+$btn.Add_Click({
+  [System.IO.File]::AppendAllText($env:DIA_TEST_LOG_FILE, "button:" + $tb.Text + "\`n", [System.Text.UTF8Encoding]::new($false))
+})
+
+$form.Controls.Add($tb)
+$form.Controls.Add($btn)
+$form.Add_Shown({
+  [System.IO.File]::WriteAllText($env:DIA_TEST_READY_FILE, "$PID", [System.Text.UTF8Encoding]::new($false))
+})
+[System.Windows.Forms.Application]::Run($form)
+`
+
+    const host = spawn(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-STA", "-Command", "-"],
+      {
+        stdio: ["pipe", "pipe", "pipe"],
+        env: {
+          ...process.env,
+          DIA_TEST_READY_FILE: readyFile,
+          DIA_TEST_LOG_FILE: logFile,
+        },
+      },
+    )
+    host.stdin.end(`${winFormsScript}\n`, "utf8")
+
+    try {
+      let hostPid = null
+      const deadline = Date.now() + 15000
+      while (Date.now() < deadline) {
+        try {
+          const text = (await fs.readFile(readyFile, "utf8")).trim()
+          if (text) {
+            hostPid = Number(text)
+            break
+          }
+        } catch {}
+        await new Promise((r) => setTimeout(r, 100))
+      }
+      assert.ok(Number.isInteger(hostPid) && hostPid > 0)
+
+      const prompt = '你好 Dia {"ok":true}'
+      const res = await winUia.submitPromptViaUIA(prompt, {
+        targetPid: hostPid,
+        timeoutMs: 15000,
+      })
+      assert.equal(res.ok, true)
+      assert.equal(res.method, "uia_invoke_button")
+      assert.equal(res.readbackMatched, true)
+
+      await new Promise((r) => setTimeout(r, 350))
+      const events = (await fs.readFile(logFile, "utf8")).trim().split(/\r?\n/)
+      assert.deepEqual(events, [`button:${prompt}`])
+    } finally {
+      try {
+        host.kill()
+      } catch {}
+      await new Promise((r) => setTimeout(r, 150))
+      await fs.rm(dir, { recursive: true, force: true }).catch(() => {})
+    }
+  },
+)
+
+test(
+  "Live Windows UIA: rejects write mismatch without clicking Send",
+  { skip: process.platform !== "win32" },
+  async () => {
+    const dir = await makeTempDir("dia-live-uia-mismatch-")
+    const readyFile = path.join(dir, "ready.txt")
+    const submittedFile = path.join(dir, "submitted.txt")
+
+    const winFormsScript = `
+Add-Type -AssemblyName System.Windows.Forms
+$form = New-Object System.Windows.Forms.Form
+$form.Text = 'Dia Bridge UIA Reject Write Test'
+$form.Width = 520
+$form.Height = 200
+$form.StartPosition = 'CenterScreen'
+
+$tb = New-Object System.Windows.Forms.TextBox
+$tb.Name = 'ChatInput'
+$tb.AccessibleName = 'Ask Dia anything'
+$tb.MaxLength = 4
+$tb.Width = 360
+$tb.Left = 20
+$tb.Top = 20
+$tb.Add_TextChanged({
+  if ($tb.Text.Length -gt 4) { $tb.Text = $tb.Text.Substring(0, 4) }
+})
+
+$btn = New-Object System.Windows.Forms.Button
+$btn.Name = 'SendButton'
+$btn.Text = 'Send'
+$btn.Width = 90
+$btn.Height = 36
+$btn.Left = 400
+$btn.Top = 20
+$btn.Add_Click({
+  [System.IO.File]::WriteAllText($env:DIA_TEST_SUBMITTED_FILE, $tb.Text, [System.Text.UTF8Encoding]::new($false))
+})
+
+$form.Controls.Add($tb)
+$form.Controls.Add($btn)
+$form.Add_Shown({
+  [System.IO.File]::WriteAllText($env:DIA_TEST_READY_FILE, "$PID", [System.Text.UTF8Encoding]::new($false))
+})
+[System.Windows.Forms.Application]::Run($form)
+`
+
+    const host = spawn(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-STA", "-Command", "-"],
+      {
+        stdio: ["pipe", "pipe", "pipe"],
+        env: {
+          ...process.env,
+          DIA_TEST_READY_FILE: readyFile,
+          DIA_TEST_SUBMITTED_FILE: submittedFile,
+        },
+      },
+    )
+    host.stdin.end(`${winFormsScript}\n`, "utf8")
+
+    try {
+      let hostPid = null
+      const deadline = Date.now() + 15000
+      while (Date.now() < deadline) {
+        try {
+          const text = (await fs.readFile(readyFile, "utf8")).trim()
+          if (text) {
+            hostPid = Number(text)
+            break
+          }
+        } catch {}
+        await new Promise((r) => setTimeout(r, 100))
+      }
+      assert.ok(Number.isInteger(hostPid) && hostPid > 0)
+
+      await assert.rejects(
+        () =>
+          winUia.submitPromptViaUIA("this prompt is longer than four chars", {
+            targetPid: hostPid,
+            timeoutMs: 15000,
+          }),
+        (err) => err instanceof errors.DiaBridgeError && err.code === "VALUE_WRITE_MISMATCH",
+      )
+
+      await assert.rejects(() => fs.stat(submittedFile), { code: "ENOENT" })
+    } finally {
+      try {
+        host.kill()
+      } catch {}
+      await new Promise((r) => setTimeout(r, 150))
+      await fs.rm(dir, { recursive: true, force: true }).catch(() => {})
+    }
+  },
+)
+
+test(
+  "Live Windows UIA: never writes into decoy browser address bar",
+  { skip: process.platform !== "win32" },
+  async () => {
+    const dir = await makeTempDir("dia-live-uia-decoy-")
+    const readyFile = path.join(dir, "ready.txt")
+    const changedFile = path.join(dir, "addr-changed.txt")
+
+    const winFormsScript = `
+Add-Type -AssemblyName System.Windows.Forms
+$form = New-Object System.Windows.Forms.Form
+$form.Text = 'Dia Bridge UIA Decoy Address Bar Test'
+$form.Width = 520
+$form.Height = 200
+$form.StartPosition = 'CenterScreen'
+
+$addr = New-Object System.Windows.Forms.TextBox
+$addr.Name = 'OmniboxView'
+$addr.AccessibleName = 'Address and search bar'
+$addr.Text = 'https://example.com'
+$addr.Width = 360
+$addr.Left = 20
+$addr.Top = 20
+$addr.Add_TextChanged({
+  [System.IO.File]::WriteAllText($env:DIA_TEST_CHANGED_FILE, $addr.Text, [System.Text.UTF8Encoding]::new($false))
+})
+
+$form.Controls.Add($addr)
+$form.Add_Shown({
+  [System.IO.File]::WriteAllText($env:DIA_TEST_READY_FILE, "$PID", [System.Text.UTF8Encoding]::new($false))
+})
+[System.Windows.Forms.Application]::Run($form)
+`
+
+    const host = spawn(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-STA", "-Command", "-"],
+      {
+        stdio: ["pipe", "pipe", "pipe"],
+        env: {
+          ...process.env,
+          DIA_TEST_READY_FILE: readyFile,
+          DIA_TEST_CHANGED_FILE: changedFile,
+        },
+      },
+    )
+    host.stdin.end(`${winFormsScript}\n`, "utf8")
+
+    try {
+      let hostPid = null
+      const deadline = Date.now() + 15000
+      while (Date.now() < deadline) {
+        try {
+          const text = (await fs.readFile(readyFile, "utf8")).trim()
+          if (text) {
+            hostPid = Number(text)
+            break
+          }
+        } catch {}
+        await new Promise((r) => setTimeout(r, 100))
+      }
+      assert.ok(Number.isInteger(hostPid) && hostPid > 0)
+
+      await assert.rejects(
+        () =>
+          winUia.submitPromptViaUIA("do not write into address bar", {
+            targetPid: hostPid,
+            timeoutMs: 15000,
+          }),
+        (err) => err instanceof errors.DiaInputNotFoundError && err.code === "INPUT_NOT_FOUND",
+      )
+
+      await assert.rejects(() => fs.stat(changedFile), { code: "ENOENT" })
+    } finally {
+      try {
+        host.kill()
+      } catch {}
+      await new Promise((r) => setTimeout(r, 150))
+      await fs.rm(dir, { recursive: true, force: true }).catch(() => {})
+    }
+  },
+)

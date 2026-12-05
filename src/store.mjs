@@ -3,6 +3,7 @@ import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { DiaAbortedError, DiaTimeoutError } from "./errors.mjs"
+import { artifactPaths, collectArtifacts, matchesQuery } from "./artifacts.mjs"
 
 export function getDefaultContextsDir({
   platform = process.platform,
@@ -298,6 +299,7 @@ export async function pollForNewAnswer(
     pollIntervalMs = 350,
     settleMs = 400,
     workFallbackSettleMs = 2000,
+    artifactPrompt,
   } = {},
 ) {
   const effectiveDeadline =
@@ -343,14 +345,19 @@ export async function pollForNewAnswer(
           const delta = await readDeltaBytes(feedbackPath, prevSize, stat.size)
           const records = parseJsonlDelta(delta)
           for (let i = records.length - 1; i >= 0; i--) {
-            const answer = extractAnswerFromFeedbackEntry(records[i])
-            if (answer) {
+            const record = records[i]
+            const matched = artifactPrompt !== undefined && matchesQuery(record.query, artifactPrompt)
+            if (artifactPrompt !== undefined && !matched) continue
+            const answer = extractAnswerFromFeedbackEntry(record)
+            const paths = matched ? artifactPaths(record, path.join(contextDir, "work")) : []
+            if (answer || paths.length) {
               if (!latestFeedback || stat.mtimeMs >= latestFeedback.mtimeMs) {
                 latestFeedback = {
                   contextId,
                   size: stat.size,
                   mtimeMs: stat.mtimeMs,
-                  answer,
+                  answer: answer ?? "",
+                  paths,
                   source: "feedback.jsonl",
                 }
               }
@@ -363,7 +370,7 @@ export async function pollForNewAnswer(
       }
 
       // 2. Check work/ directory for newly created/modified text outputs (fallback)
-      if (!latestFeedback) {
+      if (!latestFeedback && artifactPrompt === undefined) {
         const workDir = path.join(contextDir, "work")
         const currentWork = await scanWorkDir(workDir)
         for (const [rel, info] of currentWork.entries()) {
@@ -398,10 +405,16 @@ export async function pollForNewAnswer(
         feedbackCandidate.answer === latestFeedback.answer
       ) {
         if (now - feedbackCandidate.stableSince >= settleMs) {
-          return {
-            answer: latestFeedback.answer,
-            contextId: latestFeedback.contextId,
-            source: latestFeedback.source,
+          const files = latestFeedback.paths.length
+            ? await collectArtifacts(contextsDir, latestFeedback.contextId, latestFeedback.paths, snapshot)
+            : []
+          if (latestFeedback.answer || files.length) {
+            return {
+              answer: latestFeedback.answer,
+              ...(files.length ? { files } : {}),
+              contextId: latestFeedback.contextId,
+              source: latestFeedback.source,
+            }
           }
         }
       } else {

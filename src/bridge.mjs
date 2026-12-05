@@ -2,12 +2,14 @@ import fs from "node:fs/promises"
 import { checkDiaEnvironment, DIA_BUNDLE_ID, submitPromptViaAX } from "./ax.mjs"
 import {
   DiaAbortedError,
+  DiaBridgeError,
   DiaPlatformError,
   DiaTimeoutError,
   DiaValidationError,
 } from "./errors.mjs"
 import { createLogger } from "./logger.mjs"
 import { DiaMutex } from "./mutex.mjs"
+import { htmlPreview } from "./preview.mjs"
 import {
   captureSnapshot,
   getDefaultContextsDir,
@@ -118,14 +120,6 @@ export function createDiaBridge(config = {}) {
     log.debug("acquiring mutex", { platform, timeoutMs })
     const release = await mutex.acquire({ signal, deadlineMs })
     try {
-      await deps.checkEnv({
-        signal,
-        timeoutMs: Math.min(10000, remainingMs("checking Dia environment")),
-        bundleId,
-        processName,
-        platform,
-      })
-
       const promptKey = prompt.trim()
       const contextsDir = deps.getContextsDir()
       const canReusePending =
@@ -136,12 +130,22 @@ export function createDiaBridge(config = {}) {
         Date.now() - pendingSubmission.submittedAt < dedupWindowMs
 
       let snapshot
+      if (options.waitOnly && !canReusePending) {
+        throw new DiaBridgeError("NO_PENDING_REQUEST", "No matching pending Dia request. Nothing was submitted.")
+      }
       if (canReusePending) {
         snapshot = pendingSubmission.snapshot
         log.debug("reusing pending submission after prior timeout/abort; skipping duplicate submit", {
           length: prompt.length,
         })
       } else {
+        await deps.checkEnv({
+          signal,
+          timeoutMs: Math.min(10000, remainingMs("checking Dia environment")),
+          bundleId,
+          processName,
+          platform,
+        })
         snapshot = await deps.captureSnapshot(contextsDir)
         log.debug("captured snapshot", { contexts: snapshot.contexts.size })
 
@@ -167,11 +171,23 @@ export function createDiaBridge(config = {}) {
         pollIntervalMs,
         settleMs,
         workFallbackSettleMs,
+        artifactPrompt: options.deliverArtifacts ? prompt : undefined,
       })
 
+      for (const file of result.files ?? []) {
+        if (!file.preview) {
+          try {
+            const preview = await htmlPreview(file.path, { signal, deadlineMs })
+            if (preview) file.preview = preview
+          } catch {}
+          if (signal?.aborted) throw new DiaAbortedError(signal.reason)
+        }
+      }
       pendingSubmission = null
       log.debug("received answer", { contextId: result.contextId, source: result.source })
-      return result.answer
+      return options.deliverArtifacts
+        ? { answer: result.answer, files: result.files ?? [] }
+        : result.answer
     } finally {
       await release()
     }
